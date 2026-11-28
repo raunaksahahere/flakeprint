@@ -45,7 +45,8 @@ describe('sealing and sessions', () => {
     expect(unseal(t, SECRET, 'oauth')).toBeUndefined();
     expect(unseal(t, 'y'.repeat(48), 'session')).toBeUndefined();
     const parts = t.split('.');
-    parts[2] = parts[2]!.slice(0, -2) + (parts[2]!.endsWith('A') ? 'BB' : 'AA');
+    const mid = Math.floor(parts[2]!.length / 2);
+    parts[2] = parts[2]!.slice(0, mid) + (parts[2]![mid] === 'A' ? 'B' : 'A') + parts[2]!.slice(mid + 1);
     expect(unseal(parts.join('.'), SECRET, 'session')).toBeUndefined();
     expect(unseal('garbage', SECRET, 'session')).toBeUndefined();
   });

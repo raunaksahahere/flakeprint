@@ -122,6 +122,7 @@ Do this when hosting. Never paste secret values in chat.
 **Problems found and fixed:**
 - `getConfig` env type clashed with Next's `ProcessEnv` augmentation, which broke `next build`. Loosened the type.
 - Step rows were centred because they inherited the outer list layout. Fixed the CSS.
+- The first CI run failed the tampered-cookie test about half the time. Flipping the last base64url character of the GCM tag changes only padding bits, so it can decode to the same bytes. The tests now flip a middle character of the ciphertext. This was a test bug, not a security gap.
 - `next start` children outlived the tests. Servers now start in their own process group, and the group is killed on teardown. Verified that no `next-server` is left running.
 
 **Next unfinished checks:** the real-GitHub demo run (below), and then owner hosting.

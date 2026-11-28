@@ -141,7 +141,12 @@ describe('sign-in and access control', () => {
 
   it('a tampered session cookie counts as signed out', async () => {
     const jar = await signIn();
-    jar.cookies.set('fp_session', jar.cookies.get('fp_session')!.replace(/.$/, (c) => (c === 'A' ? 'B' : 'A')));
+    // Flip a character in the middle of the ciphertext. (The last base64url character of the tag
+    // only carries padding bits, so changing it may decode to identical bytes.)
+    const [v, iv, body, tag] = jar.cookies.get('fp_session')!.split('.');
+    const i = Math.floor(body!.length / 2);
+    const flipped = body!.slice(0, i) + (body![i] === 'A' ? 'B' : 'A') + body!.slice(i + 1);
+    jar.cookies.set('fp_session', [v, iv, flipped, tag].join('.'));
     const r = await get(jar, '/repos');
     expect(r.status).toBe(307);
   });
