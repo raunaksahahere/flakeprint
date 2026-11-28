@@ -1,0 +1,26 @@
+# Manual demo of Flakeprint on this repository (uses the local action).
+# Run it, let it fail (attempt 1), then "Re-run failed jobs" (attempt 2):
+#   demo flaky   → confirmed flaky (FAIL→PASS on the same commit + settings)
+#   demo control → broken (fails every attempt)
+name: flakeprint-demo
+on:
+  workflow_dispatch:
+permissions:
+  contents: write   # push history to the flakeprint-data branch only
+  actions: read     # resolve exact job links
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - id: tests
+        working-directory: demo
+        run: npm test
+      - uses: ./
+        if: ${{ !cancelled() }}
+        with:
+          results: demo/reports/*.xml
+          test-outcome: ${{ steps.tests.outcome }}

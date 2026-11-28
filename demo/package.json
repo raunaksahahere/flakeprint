@@ -1,0 +1,10 @@
+{
+  "name": "flakeprint-demo",
+  "private": true,
+  "type": "module",
+  "description": "Deterministic demo for Flakeprint: one test fails only on the first run attempt, one control test is always broken.",
+  "scripts": {
+    "test": "node -e \"require('node:fs').mkdirSync('reports',{recursive:true})\" && node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=reports/junit-demo.xml \"test/**/*.test.js\""
+  },
+  "license": "Apache-2.0"
+}
