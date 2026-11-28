@@ -121,11 +121,16 @@ export function App() {
         </header>
 
         <div className="landing-container">
-          <section className="landing-hero">
-            <div className="landing-hero-main">
-              <span className="landing-badge">v0.3.0 · M1–M12 Complete · Apache-2.0</span>
+          <section className="landing-hero-card">
+            <div className="landing-hero-copy">
+              <span className="landing-eyebrow">
+                <span className="landing-eyebrow-dot" />
+                FLAKEPRINT / ZERO-INFRA CI DETECTION
+              </span>
               <h1 className="landing-h1">
-                Zero-infrastructure flaky test detection for CI.
+                Zero-infrastructure flaky test detection.
+                <br />
+                <em>Catch the flip before it wastes CI.</em>
               </h1>
               <p className="landing-lead">
                 Flakeprint runs after your tests, compares executions on the same commit with identical settings, and stores gzip NDJSON shards on your <code>flakeprint-data</code> branch — no external database required.
@@ -133,82 +138,110 @@ export function App() {
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
                 <button
                   type="button"
-                  className="new-space-btn"
-                  style={{ width: 'auto', padding: '12px 22px' }}
+                  className="tab-pill"
+                  style={{ background: 'var(--lime)', color: 'var(--ink)', padding: '12px 22px', fontWeight: 700 }}
                   onClick={() => setView('home')}
                 >
-                  Explore Tested Projects
+                  Explore Tested Projects →
                 </button>
                 <button
                   type="button"
                   className="tab-pill"
-                  style={{ border: '1.5px solid var(--border)', padding: '12px 20px' }}
+                  style={{ border: '1.5px solid rgba(255,255,255,0.24)', color: '#ffffff', padding: '12px 20px' }}
                   onClick={() => setView('quickstart')}
                 >
                   Configure Action YAML
                 </button>
               </div>
+              <div className="landing-hero-note">
+                <span className="landing-pulse" />
+                <span>Deterministic rules decide · 223 passing checks · 10+ report formats (v0.3.0)</span>
+              </div>
             </div>
 
-            <div className="landing-hero-side">
-              <div className="landing-stat-lime">
-                <div style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase' }}>
-                  10+ Native Report Formats
-                </div>
-                <div style={{ fontSize: '26px', fontWeight: 700, marginTop: '6px' }}>
-                  JUnit · CTRF · Go · TRX · Mocha
-                </div>
-                <div style={{ fontSize: '13px', marginTop: '6px', opacity: 0.8 }}>
-                  Supports pytest, Jest, Vitest, Playwright, Surefire, NUnit, xUnit.net, TestNG, Cucumber, and Robot.
-                </div>
-              </div>
-
-              <div className="landing-stat-box">
-                <div style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', color: '#ccff00' }}>
-                  Verified Suite &amp; CLI
-                </div>
-                <div style={{ fontSize: '26px', fontWeight: 700, marginTop: '6px' }}>
-                  223 Passing Checks
-                </div>
-                <div style={{ fontSize: '13px', marginTop: '6px', color: 'rgba(255,255,255,0.78)' }}>
-                  159 core, 29 action unit + 8 e2e, 6 CLI, and 21 web tests covering OAuth, shards, quarantine, and smart retries.
-                </div>
-              </div>
+            <div className="landing-hero-art" aria-hidden="true">
+              <div className="landing-orbit one" />
+              <div className="landing-orbit two" />
+              <svg width="170" height="180" viewBox="0 0 180 190" fill="none" style={{ position: 'relative', zIndex: 2 }}>
+                <path
+                  d="M90 12L151 34V83C151 126 126 156 90 177C54 156 29 126 29 83V34L90 12Z"
+                  fill="#CCFF00"
+                  stroke="#161A1D"
+                  strokeWidth="5"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M90 31L133 47V82C133 113 116 136 90 152C64 136 47 113 47 82V47L90 31Z"
+                  fill="#FFFFFF"
+                  stroke="#161A1D"
+                  strokeWidth="4"
+                />
+                <path
+                  d="M66 91L82 107L116 68"
+                  stroke="#161A1D"
+                  strokeWidth="10"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <circle cx="143" cy="31" r="13" fill="#D6335C" stroke="#161A1D" strokeWidth="4" />
+                <path d="M139 31L142 34L148 27" stroke="#FFFFFF" strokeWidth="2.8" strokeLinecap="round" />
+              </svg>
+              <span className="landing-art-label">
+                SAME-COMMIT
+                <br />
+                DETECTION / V0.3
+              </span>
             </div>
           </section>
 
-          <section className="landing-grid" aria-label="Flakeprint capabilities">
-            <article className="landing-card">
-              <span className="landing-card-tag">M1–M2 · Core &amp; Action</span>
-              <h2 className="landing-card-title">Same-Commit + Same-Settings Matching</h2>
-              <p className="landing-card-body">
-                Isolates workflow, job, matrix leg, OS, and architecture via <code>settingsKey</code>. Redacts secrets and truncates error text before appending idempotent shards.
-              </p>
-            </article>
+          <section className="shuffle-grid" aria-label="Flakeprint capabilities">
+            <div className="shuffle-wrap">
+              <div className="shuffle-back one" />
+              <div className="shuffle-back two" />
+              <article className="shuffle-card">
+                <span className="landing-card-tag">M1–M2 · Core &amp; Action</span>
+                <h2 className="landing-card-title">Same-Commit + Same-Settings Matching</h2>
+                <p className="landing-card-body">
+                  Isolates workflow, job, matrix leg, OS, and architecture via <code>settingsKey</code>. Redacts secrets and truncates error text before appending idempotent shards.
+                </p>
+              </article>
+            </div>
 
-            <article className="landing-card">
-              <span className="landing-card-tag">M6–M8 · PR &amp; Analytics</span>
-              <h2 className="landing-card-title">Beta-Binomial Flake Score &amp; Snapshots</h2>
-              <p className="landing-card-body">
-                Tracks 7/30/90-day failure rates, change-point detection, impact ranking, sticky PR comments, commit status policies, and monthly shard compaction.
-              </p>
-            </article>
+            <div className="shuffle-wrap">
+              <div className="shuffle-back one" />
+              <div className="shuffle-back two" />
+              <article className="shuffle-card">
+                <span className="landing-card-tag">M6–M8 · PR &amp; Analytics</span>
+                <h2 className="landing-card-title">Beta-Binomial Flake Score &amp; Snapshots</h2>
+                <p className="landing-card-body">
+                  Tracks 7/30/90-day failure rates, change-point detection, impact ranking, sticky PR comments, commit status policies, and monthly shard compaction.
+                </p>
+              </article>
+            </div>
 
-            <article className="landing-card">
-              <span className="landing-card-tag">M10–M12 · Governance &amp; Retry</span>
-              <h2 className="landing-card-title">Quarantine, CODEOWNERS &amp; Smart Retry</h2>
-              <p className="landing-card-body">
-                Enforces <code>.flakeprint/quarantine.yml</code> with expiry &amp; fingerprint guards, routes issues to CODEOWNERS, and runs <code>flakeprint retry</code> without hiding original failures.
-              </p>
-            </article>
+            <div className="shuffle-wrap">
+              <div className="shuffle-back one" />
+              <div className="shuffle-back two" />
+              <article className="shuffle-card">
+                <span className="landing-card-tag">M10–M12 · Governance &amp; Retry</span>
+                <h2 className="landing-card-title">Quarantine, CODEOWNERS &amp; Smart Retry</h2>
+                <p className="landing-card-body">
+                  Enforces <code>.flakeprint/quarantine.yml</code> with expiry &amp; fingerprint guards, routes issues to CODEOWNERS, and runs <code>flakeprint retry</code> without hiding original failures.
+                </p>
+              </article>
+            </div>
 
-            <article className="landing-card">
-              <span className="landing-card-tag">M13–M15 · CLI &amp; Stress Testing</span>
-              <h2 className="landing-card-title">Evidence Capsules &amp; Docker Stress</h2>
-              <p className="landing-card-body">
-                Ships <code>flakeprint</code> CLI (<code>record</code>, <code>analyze</code>, <code>quarantine</code>, <code>stress</code>, <code>doctor</code>) plus reusable Docker matrix stress workflows.
-              </p>
-            </article>
+            <div className="shuffle-wrap">
+              <div className="shuffle-back one" />
+              <div className="shuffle-back two" />
+              <article className="shuffle-card">
+                <span className="landing-card-tag">M13–M15 · CLI &amp; Stress Testing</span>
+                <h2 className="landing-card-title">Evidence Capsules &amp; Docker Stress</h2>
+                <p className="landing-card-body">
+                  Ships <code>flakeprint</code> CLI (<code>record</code>, <code>analyze</code>, <code>quarantine</code>, <code>stress</code>, <code>doctor</code>) plus reusable Docker matrix stress workflows.
+                </p>
+              </article>
+            </div>
           </section>
         </div>
       </div>
