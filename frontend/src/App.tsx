@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { ACTION_INPUTS, STATE_SPECS, type FlakeState } from './data/flakeprintData';
+import { ACTION_INPUTS, PROJECTS, STATE_SPECS, type FlakeState } from './data/flakeprintData';
 
-type MainView = 'home' | 'rules' | 'quickstart' | 'inputs';
+type MainView = 'landing' | 'home' | 'project' | 'quickstart' | 'inputs';
 
 const ATTEMPT_DAYS = [
   { label: 'Run', num: '#1', tip: 'checkout.test.ts failed (fp_9a4c2e1b)', h1: 54, h2: 32, c1: '#161a1d', c2: '#d6335c' },
@@ -13,6 +13,7 @@ const ATTEMPT_DAYS = [
 
 export function App() {
   const [view, setView] = useState<MainView>('home');
+  const [selectedProjectId, setSelectedProjectId] = useState<string>(PROJECTS[0].id);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | FlakeState>('all');
   const [expandedId, setExpandedId] = useState<FlakeState | null>('confirmed-flaky');
@@ -23,6 +24,13 @@ export function App() {
   const [mode, setMode] = useState<'both' | 'record' | 'analyze'>('both');
   const [dataBranch, setDataBranch] = useState('flakeprint-data');
   const [copied, setCopied] = useState(false);
+
+  const activeProject = PROJECTS.find((p) => p.id === selectedProjectId) ?? PROJECTS[0];
+
+  const filteredProjects = PROJECTS.filter((p) => {
+    const q = search.trim().toLowerCase();
+    return !q || p.name.toLowerCase().includes(q) || p.suite.toLowerCase().includes(q);
+  });
 
   const filteredFindings = STATE_SPECS.filter((s) => {
     const matchesFilter = filter === 'all' || s.id === filter;
@@ -64,6 +72,138 @@ export function App() {
     }
   }
 
+  function openProjectOverview(projectId: string) {
+    setSelectedProjectId(projectId);
+    setView('project');
+  }
+
+  if (view === 'landing') {
+    return (
+      <div className="landing-shell">
+        <header className="landing-nav">
+          <div className="brand-row" style={{ marginBottom: 0, padding: 0 }}>
+            <div className="brand-cube" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+                <circle cx="5" cy="5" r="2" fill="#FFFFFF" />
+                <circle cx="13" cy="5" r="2" fill="#FFFFFF" />
+                <circle cx="5" cy="13" r="2" fill="#FFFFFF" />
+                <circle cx="13" cy="13" r="2" fill="#FFFFFF" />
+              </svg>
+            </div>
+            <span className="brand-name">Flakeprint</span>
+          </div>
+
+          <div className="landing-nav-links">
+            <button type="button" className="tab-pill" onClick={() => setView('home')}>
+              Projects Home
+            </button>
+            <button type="button" className="tab-pill" onClick={() => setView('project')}>
+              Project Overview
+            </button>
+            <button type="button" className="tab-pill" onClick={() => setView('quickstart')}>
+              Quickstart YAML
+            </button>
+            <button type="button" className="tab-pill active" onClick={() => setView('home')}>
+              Open Dashboard
+            </button>
+          </div>
+        </header>
+
+        <div className="landing-container">
+          <section className="landing-hero">
+            <div className="landing-hero-main">
+              <span className="landing-badge">v0.3.0 · M1–M12 Complete · Apache-2.0</span>
+              <h1 className="landing-h1">
+                Zero-infrastructure flaky test detection for CI.
+              </h1>
+              <p className="landing-lead">
+                Flakeprint runs after your tests, compares executions on the same commit with identical settings, and stores gzip NDJSON shards on your <code>flakeprint-data</code> branch — no external database required.
+              </p>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+                <button
+                  type="button"
+                  className="new-space-btn"
+                  style={{ width: 'auto', padding: '12px 22px' }}
+                  onClick={() => setView('home')}
+                >
+                  Explore Tested Projects
+                </button>
+                <button
+                  type="button"
+                  className="tab-pill"
+                  style={{ border: '1.5px solid var(--border)', padding: '12px 20px' }}
+                  onClick={() => setView('quickstart')}
+                >
+                  Configure Action YAML
+                </button>
+              </div>
+            </div>
+
+            <div className="landing-hero-side">
+              <div className="landing-stat-lime">
+                <div style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase' }}>
+                  10+ Native Report Formats
+                </div>
+                <div style={{ fontSize: '26px', fontWeight: 700, marginTop: '6px' }}>
+                  JUnit · CTRF · Go · TRX · Mocha
+                </div>
+                <div style={{ fontSize: '13px', marginTop: '6px', opacity: 0.8 }}>
+                  Supports pytest, Jest, Vitest, Playwright, Surefire, NUnit, xUnit.net, TestNG, Cucumber, and Robot.
+                </div>
+              </div>
+
+              <div className="landing-stat-box">
+                <div style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', color: '#ccff00' }}>
+                  Verified Suite &amp; CLI
+                </div>
+                <div style={{ fontSize: '26px', fontWeight: 700, marginTop: '6px' }}>
+                  223 Passing Checks
+                </div>
+                <div style={{ fontSize: '13px', marginTop: '6px', color: 'rgba(255,255,255,0.78)' }}>
+                  159 core, 29 action unit + 8 e2e, 6 CLI, and 21 web tests covering OAuth, shards, quarantine, and smart retries.
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section className="landing-grid" aria-label="Flakeprint capabilities">
+            <article className="landing-card">
+              <span className="landing-card-tag">M1–M2 · Core &amp; Action</span>
+              <h2 className="landing-card-title">Same-Commit + Same-Settings Matching</h2>
+              <p className="landing-card-body">
+                Isolates workflow, job, matrix leg, OS, and architecture via <code>settingsKey</code>. Redacts secrets and truncates error text before appending idempotent shards.
+              </p>
+            </article>
+
+            <article className="landing-card">
+              <span className="landing-card-tag">M6–M8 · PR &amp; Analytics</span>
+              <h2 className="landing-card-title">Beta-Binomial Flake Score &amp; Snapshots</h2>
+              <p className="landing-card-body">
+                Tracks 7/30/90-day failure rates, change-point detection, impact ranking, sticky PR comments, commit status policies, and monthly shard compaction.
+              </p>
+            </article>
+
+            <article className="landing-card">
+              <span className="landing-card-tag">M10–M12 · Governance &amp; Retry</span>
+              <h2 className="landing-card-title">Quarantine, CODEOWNERS &amp; Smart Retry</h2>
+              <p className="landing-card-body">
+                Enforces <code>.flakeprint/quarantine.yml</code> with expiry &amp; fingerprint guards, routes issues to CODEOWNERS, and runs <code>flakeprint retry</code> without hiding original failures.
+              </p>
+            </article>
+
+            <article className="landing-card">
+              <span className="landing-card-tag">M13–M15 · CLI &amp; Stress Testing</span>
+              <h2 className="landing-card-title">Evidence Capsules &amp; Docker Stress</h2>
+              <p className="landing-card-body">
+                Ships <code>flakeprint</code> CLI (<code>record</code>, <code>analyze</code>, <code>quarantine</code>, <code>stress</code>, <code>doctor</code>) plus reusable Docker matrix stress workflows.
+              </p>
+            </article>
+          </section>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="projector-shell">
       {/* Left Navigation Rail */}
@@ -91,10 +231,17 @@ export function App() {
             </button>
             <button
               type="button"
-              className={`rail-btn${view === 'rules' ? ' active' : ''}`}
-              onClick={() => setView('rules')}
+              className={`rail-btn${view === 'project' ? ' active' : ''}`}
+              onClick={() => setView('project')}
             >
-              <span>Decision Rules</span>
+              <span>Project Overview</span>
+            </button>
+            <button
+              type="button"
+              className="rail-btn"
+              onClick={() => setView('landing')}
+            >
+              <span>Landing Page</span>
             </button>
             <button
               type="button"
@@ -114,11 +261,11 @@ export function App() {
 
           <div className="spaces-block">
             <div className="spaces-head">
-              <span>Workflows</span>
-              <span>+</span>
+              <span>Projects</span>
+              <span>{PROJECTS.length}</span>
             </div>
             <div className="space-highlight">
-              <span>ci.yml</span>
+              <span>{activeProject.name}</span>
               <span>^</span>
             </div>
             <div className="space-sub">
@@ -136,9 +283,6 @@ export function App() {
             <div className="space-sub" style={{ paddingLeft: '14px', marginTop: '6px' }}>
               <span>flakeprint-data</span>
             </div>
-            <div className="space-sub" style={{ paddingLeft: '14px' }}>
-              <span>flakeprint-demo.yml</span>
-            </div>
           </div>
         </div>
 
@@ -151,7 +295,7 @@ export function App() {
         </button>
       </aside>
 
-      {/* Center Warm Stone Canvas */}
+      {/* Center Stone Canvas */}
       <main className="center-canvas">
         <div className="top-utility">
           <div className="search-pill">
@@ -162,38 +306,126 @@ export function App() {
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search tests, settingsKey, or state..."
-              aria-label="Search sample findings"
+              placeholder={
+                view === 'home'
+                  ? 'Search tested projects or suites...'
+                  : 'Search tests, settingsKey, or state...'
+              }
+              aria-label="Search"
             />
           </div>
         </div>
 
-        <div className="greeting-row">
-          <div>
-            <h1 className="greeting-title">Flakeprint Overview</h1>
-            <div className="greeting-sub">
-              Tests that fail, then pass on unchanged code · Branch: <code>flakeprint-data</code>
-            </div>
-          </div>
-
-          <div className="quick-counters">
-            <div className="counter-item">
-              <span className="counter-arrow">↗</span>
-              <span>
-                Shards<span className="counter-sup">(9)</span>
-              </span>
-            </div>
-            <div className="counter-item">
-              <span className="counter-arrow">↗</span>
-              <span>
-                Tests<span className="counter-sup">(47)</span>
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {(view === 'home' || view === 'rules') && (
+        {view === 'home' && (
           <>
+            <div className="greeting-row">
+              <div>
+                <h1 className="greeting-title">Projects Home</h1>
+                <div className="greeting-sub">
+                  Select a project to inspect how Flakeprint classified its latest test runs
+                </div>
+              </div>
+              <div className="quick-counters">
+                <div className="counter-item">
+                  <span className="counter-arrow">↗</span>
+                  <span>
+                    Projects<span className="counter-sup">({PROJECTS.length})</span>
+                  </span>
+                </div>
+                <div className="counter-item">
+                  <span className="counter-arrow">↗</span>
+                  <span>
+                    Shards<span className="counter-sup">(37)</span>
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <h2 className="block-title">
+              Tested Projects<span className="block-sup">({filteredProjects.length})</span>
+            </h2>
+            <div className="projects-2col">
+              {filteredProjects.map((proj) => (
+                <button
+                  key={proj.id}
+                  type="button"
+                  className={`project-card ${proj.accent}`}
+                  onClick={() => openProjectOverview(proj.id)}
+                >
+                  <div className="project-card-head">
+                    <div>
+                      <div className="project-card-name">{proj.name}</div>
+                      <div className="project-card-suite">{proj.suite}</div>
+                    </div>
+                    <div className="card-big-num tabular">{proj.healthyRate}%</div>
+                  </div>
+                  <div className="project-metrics tabular">
+                    <span>Flaky: {proj.confirmedFlaky + proj.suspectedFlaky}</span>
+                    <span>Broken: {proj.broken}</span>
+                    <span>Shards: {proj.shards}</span>
+                    <span>Open Overview →</span>
+                  </div>
+                </button>
+              ))}
+            </div>
+
+            <h2 className="block-title">
+              Latest Cross-Project Findings<span className="block-sup">(3)</span>
+            </h2>
+            <div className="work-list">
+              {STATE_SPECS.slice(0, 3).map((spec) => (
+                <div
+                  key={spec.id}
+                  role="button"
+                  tabIndex={0}
+                  className="work-row"
+                  onClick={() => openProjectOverview('flakeprint')}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') openProjectOverview('flakeprint');
+                  }}
+                >
+                  <div className="work-row-top">
+                    <div>
+                      <div className="work-path">
+                        {spec.label} · <code>{spec.sampleTest.settingsKey}</code>
+                      </div>
+                      <div className="work-title">{spec.sampleTest.name}</div>
+                    </div>
+                    <span className="work-meta tabular">{spec.sampleTest.evidence.length} runs</span>
+                    <span className="work-meta">View →</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+
+        {view === 'project' && (
+          <>
+            <div className="greeting-row">
+              <div>
+                <h1 className="greeting-title">{activeProject.name} Overview</h1>
+                <div className="greeting-sub">
+                  {activeProject.suite} · Branch: <code>{activeProject.branch}</code>
+                </div>
+              </div>
+
+              <div className="quick-counters">
+                <div className="counter-item">
+                  <span className="counter-arrow">↗</span>
+                  <span>
+                    Shards<span className="counter-sup">({activeProject.shards})</span>
+                  </span>
+                </div>
+                <div className="counter-item">
+                  <span className="counter-arrow">↗</span>
+                  <span>
+                    Tests<span className="counter-sup">(47)</span>
+                  </span>
+                </div>
+              </div>
+            </div>
+
             <h2 className="block-title">
               Same-Commit Flakes<span className="block-sup">(2)</span>
             </h2>
@@ -562,7 +794,7 @@ export function App() {
         <div style={{ marginTop: 'auto', paddingTop: '8px' }}>
           <div style={{ fontSize: '13px', fontWeight: 600 }}>Attempts compared:</div>
           <div className="tabular" style={{ fontSize: '13px', color: 'var(--ink-muted)' }}>
-            9 shards on flakeprint-data
+            {activeProject.shards} shards on {activeProject.branch}
           </div>
         </div>
       </aside>

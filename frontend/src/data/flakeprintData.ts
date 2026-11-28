@@ -28,6 +28,75 @@ export interface StateRuleSpec {
   };
 }
 
+export interface ProjectSummary {
+  id: string;
+  name: string;
+  suite: string;
+  branch: string;
+  healthyRate: number;
+  confirmedFlaky: number;
+  suspectedFlaky: number;
+  broken: number;
+  shards: number;
+  lastRun: string;
+  accent: 'white' | 'lime' | 'crimson';
+}
+
+export const PROJECTS: ProjectSummary[] = [
+  {
+    id: 'flakeprint',
+    name: 'flakeprint',
+    suite: 'ci.yml · suite=core (dogfood)',
+    branch: 'flakeprint-data',
+    healthyRate: 96,
+    confirmedFlaky: 1,
+    suspectedFlaky: 1,
+    broken: 0,
+    shards: 9,
+    lastRun: 'Sample · Run #14029184',
+    accent: 'lime',
+  },
+  {
+    id: 'flakeprint-demo',
+    name: 'flakeprint-demo',
+    suite: 'flakeprint-demo.yml · node-24',
+    branch: 'flakeprint-data',
+    healthyRate: 89,
+    confirmedFlaky: 1,
+    suspectedFlaky: 0,
+    broken: 1,
+    shards: 6,
+    lastRun: 'Sample · Run #46120747',
+    accent: 'white',
+  },
+  {
+    id: 'api-gateway',
+    name: 'api-gateway',
+    suite: 'ci.yml · integration',
+    branch: 'flakeprint-data',
+    healthyRate: 84,
+    confirmedFlaky: 2,
+    suspectedFlaky: 1,
+    broken: 1,
+    shards: 14,
+    lastRun: 'Sample · Run #14028910',
+    accent: 'crimson',
+  },
+  {
+    id: 'cli-stress-suite',
+    name: 'cli-stress-suite',
+    suite: 'stress.yml · node:24-alpine',
+    branch: 'flakeprint-data',
+    healthyRate: 92,
+    confirmedFlaky: 0,
+    suspectedFlaky: 1,
+    broken: 0,
+    shards: 8,
+    lastRun: 'Sample · Run #14028401',
+    accent: 'white',
+  },
+];
+
 export const STATE_SPECS: StateRuleSpec[] = [
   {
     id: 'confirmed-flaky',
