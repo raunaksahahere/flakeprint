@@ -222,8 +222,10 @@ export function evidenceCapsule(report: AnalysisReport, f: Finding): EvidenceCap
       .map((e) => ({ runId: e.runId, runAttempt: e.runAttempt, jobKey: e.jobKey, outcome: e.outcome, ...(e.fingerprint ? { fingerprint: e.fingerprint } : {}), recordedAt: e.recordedAt, links: e.links })),
     explanation: f.explanation,
   };
-  // The id covers the evidence only (not the detection time), so the same evidence yields the same capsule.
-  const id = 'cap_' + sha256Hex(canonicalJson(body)).slice(0, 16);
+  // The id covers the evidence identity only (runs, attempts, outcomes, fingerprints — not timestamps),
+  // so the same evidence always yields the same capsule, even if an attempt is delivered twice.
+  const identity = { ...body, executions: body.executions.map(({ recordedAt: _r, ...rest }) => rest) };
+  const id = 'cap_' + sha256Hex(canonicalJson(identity)).slice(0, 16);
   return { ...body, id, detectedAt: report.generatedAt };
 }
 

@@ -35222,7 +35222,8 @@ function evidenceCapsule(report, f) {
     executions: f.evidence.filter((e) => e.sha === f.sha).map((e) => ({ runId: e.runId, runAttempt: e.runAttempt, jobKey: e.jobKey, outcome: e.outcome, ...e.fingerprint ? { fingerprint: e.fingerprint } : {}, recordedAt: e.recordedAt, links: e.links })),
     explanation: f.explanation
   };
-  const id = "cap_" + sha256Hex(canonicalJson(body)).slice(0, 16);
+  const identity = { ...body, executions: body.executions.map(({ recordedAt: _r, ...rest }) => rest) };
+  const id = "cap_" + sha256Hex(canonicalJson(identity)).slice(0, 16);
   return { ...body, id, detectedAt: report.generatedAt };
 }
 function capsulePath(c) {
