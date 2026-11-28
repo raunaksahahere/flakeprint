@@ -85,7 +85,7 @@ pnpm check   # typecheck, unit tests, bundle, end-to-end test of the bundled act
 |---|---|
 | `packages/core` | Parser, identity, fingerprints, shards, classification |
 | `packages/action` | The GitHub Action; bundled to `dist/index.js`, which is committed |
-| `apps/web` | Next.js dashboard |
+| `apps/web/src` | Next.js dashboard: `app/` (routes only), `features/{auth,repos,runs}` (logic + components per feature), `lib/` (GitHub client, config), `components/ui/` (Badge, Panel, Table), `styles/` |
 | `demo/` | Deterministic demo suite, used by `.github/workflows/flakeprint-demo.yml` |
 
 See [RELEASING.md](RELEASING.md) for how releases are cut.

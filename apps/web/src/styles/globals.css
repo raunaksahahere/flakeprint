@@ -1,0 +1,15 @@
+/* Deliberately plain. The browser's own light/dark colours are used. */
+:root { color-scheme: light dark; }
+body { margin: 0; font: 15px/1.5 system-ui, sans-serif; }
+header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 16px; border-bottom: 1px solid #8884; }
+main { max-width: 1000px; margin: 0 auto; padding: 16px; }
+code, pre { font-family: ui-monospace, monospace; font-size: 13px; }
+pre { white-space: pre-wrap; word-break: break-word; max-height: 300px; overflow: auto; padding: 8px; border: 1px solid #8884; }
+.badge { display: inline-block; padding: 0 6px; border: 1px solid #8888; border-radius: 4px; font-size: 13px; }
+.panel { border: 1px solid #8884; padding: 10px 12px; margin: 8px 0; }
+.table-wrap { overflow-x: auto; margin: 8px 0; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid #8884; padding: 4px 8px; text-align: left; vertical-align: top; }
+details { margin: 10px 0; }
+summary { cursor: pointer; }
+.jobs ol { margin: 4px 0 8px; }

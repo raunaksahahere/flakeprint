@@ -137,6 +137,23 @@ Do this when hosting. Never paste secret values in chat.
 
 **Release:** tag `v0.1.0` was pushed. Release workflow run [46120931466](https://github.com/raunaksahahere/flakeprint/actions/runs/46120931466) passed: full check, bundle and version verified. It published [Flakeprint v0.1.0](https://github.com/raunaksahahere/flakeprint/releases/tag/v0.1.0) (not a prerelease, so it can be listed on Marketplace) and moved `v0` → v0.1.0. Consumers use `raunaksahahere/flakeprint@v0`.
 
+### Session 2b, 2026-11-28: dashboard restructure + plain UI
+
+The owner asked for a different frontend file structure and a basic UI. I asked about the shape; they chose `src/` with feature folders, a plainer UI, and commit + push with no release.
+
+New layout in `apps/web/src/`:
+- `app/`: routes only, thin pages and route handlers.
+- `features/auth/`: `seal.ts`, `oauth.ts`, `session.ts`, `guard.ts` (was `lib/auth.ts`), `UserMenu.tsx`.
+- `features/repos/`: `repos.ts`, `RepoList.tsx`, `RunList.tsx`.
+- `features/runs/`: `runview.ts`, `format.ts`, `LiveRun.tsx` (now only polling + layout), `JobList.tsx`, `ReportSummary.tsx`, `FindingCard.tsx`, `FingerprintTable.tsx`, `InputsTable.tsx`.
+- `lib/`: `github.ts`, `config.ts`.
+- `components/ui/`: `Badge.tsx`, `Panel.tsx`, `Table.tsx`.
+- `styles/globals.css`: plain, about 15 rules, and the browser's own light/dark colours (`color-scheme: light dark`). There are no stat cards or coloured badges; counts are a table.
+
+Other changes:
+- The `@/*` alias now maps to `./src/*` in `tsconfig.json` and `vitest.config.ts`. Files were moved with `git mv`, so their history is kept.
+- Checks: `pnpm check` passes all 101 tests. Screenshots of the repo picker and the run page (light and dark) are correct. No `next-server` is left running.
+
 **Next unfinished checks (owner):**
 1. Hosting: register the GitHub App and deploy `apps/web` to Vercel (see "Owner setup"). Then sign in for real and open the demo run page for run 46120747799.
 2. When ready, list on Marketplace by following RELEASING.md.

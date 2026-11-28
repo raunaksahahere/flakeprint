@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { getConfig } from '@/lib/config';
 import { GitHubClient, clearGitHubCaches } from '@/lib/github';
-import { authorizeUrl, exchangeCode, newOAuthState, refreshTokens, safeNext, stateMatches } from '@/lib/oauth';
-import { NotAccessible, accessibleRepos, requireRepo } from '@/lib/repos';
-import { buildLiveRunView } from '@/lib/runview';
-import { seal, unseal } from '@/lib/seal';
-import { readSession, sealSession, tokenState } from '@/lib/session';
-import type { Session } from '@/lib/session';
+import { authorizeUrl, exchangeCode, newOAuthState, refreshTokens, safeNext, stateMatches } from '@/features/auth/oauth';
+import { NotAccessible, accessibleRepos, requireRepo } from '@/features/repos/repos';
+import { buildLiveRunView } from '@/features/runs/runview';
+import { seal, unseal } from '@/features/auth/seal';
+import { readSession, sealSession, tokenState } from '@/features/auth/session';
+import type { Session } from '@/features/auth/session';
 import { CLIENT_ID, CLIENT_SECRET, OWNER, RUN_ID, addShard, demoShard, startMockGitHub } from '../mock-github';
 import type { MockState } from '../mock-github';
 
