@@ -66,7 +66,7 @@ Rules for every session:
   - creates the release from the CHANGELOG section;
   - moves the major tag `v0`.
 - [x] `CHANGELOG.md`, `RELEASING.md` (including Marketplace steps), `LICENSE` (Apache-2.0), `NOTICE`.
-- [ ] **Real-GitHub acceptance** of the Action: run `flakeprint-demo` on the repo, then re-run failed jobs. See the session log for the result.
+- [x] **Real-GitHub acceptance** of the Action: `flakeprint-demo` was run on the repo and the failed jobs re-run. Results are in the session log.
 - [ ] **Deferred (owner):** Vercel hosting plus real GitHub App sign-in. Follow the steps below.
 - [ ] **Later:** quarantine, Marketplace listing.
 
@@ -125,4 +125,14 @@ Do this when hosting. Never paste secret values in chat.
 - The first CI run failed the tampered-cookie test about half the time. Flipping the last base64url character of the GCM tag changes only padding bits, so it can decode to the same bytes. The tests now flip a middle character of the ciphertext. This was a test bug, not a security gap.
 - `next start` children outlived the tests. Servers now start in their own process group, and the group is killed on teardown. Verified that no `next-server` is left running.
 
-**Next unfinished checks:** the real-GitHub demo run (below), and then owner hosting.
+**Real-GitHub acceptance (2026-11-28):**
+- CI run [46120668958](https://github.com/raunaksahahere/flakeprint/actions/runs/46120668958) is green: `check` and `dogfood` both pass. The dogfood job wrote its shard to `flakeprint-data`.
+- Demo run [46120747799](https://github.com/raunaksahahere/flakeprint/actions/runs/46120747799):
+  - Attempt 1 failed. That was expected: the flaky test fails and the control fails.
+  - After **Re-run failed jobs**, attempt 2:
+    - The Flakeprint step failed, so the real test outcome was kept.
+    - It raised the annotation *"Flakeprint: confirmed flaky (FAIL→PASS)"* on `demo/test/demo.test.js`.
+    - Both shards are on `runs/2026/11/8ad06aa…/` in `flakeprint-data`.
+  - Decoding those shards from GitHub gives: `demo flaky` = confirmed-flaky FAIL→PASS, `demo control` = broken FAIL→FAIL, `cart total` = healthy. Both have exact job links (`…/job/140904487822`, `…/job/140904626016`) resolved through `actions: read`.
+
+**Next unfinished checks:** cut release `v0.1.0` (below), then the owner does hosting and GitHub App registration (see "Owner setup").
