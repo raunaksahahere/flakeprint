@@ -44,6 +44,8 @@ export interface Explanation {
   disclaimer: string;
   servedBy?: string;
   refused?: boolean;
+  /** `up` when the model answered; `down` when there is no GEMINI_API_KEY or Gemini failed. */
+  aiStatus: 'up' | 'down';
 }
 
 /** Cache key over the evidence, so the same evidence is explained once. */
@@ -56,19 +58,27 @@ export function evidenceKey(facts: ReturnType<typeof evidenceFacts>): string {
  * the model's output is a separate, clearly labelled section.
  */
 export async function explain(client: GoogleGenAI | undefined, facts: ReturnType<typeof evidenceFacts>, model = AI_MODEL): Promise<Explanation> {
-  const base: Explanation = { model, generatedAt: new Date().toISOString(), facts, ai: null, disclaimer: 'AI-generated hypotheses from the recorded evidence above. Not a diagnosis: verify before acting.' };
-  if (!client) return { ...base, disclaimer: 'AI explanations are off (no GEMINI_API_KEY on the backend). The observed facts above are complete.' };
-  const response = await client.models.generateContent({
-    model,
-    contents: `Evidence recorded by Flakeprint (JSON):\n\n${JSON.stringify(facts, null, 2)}\n\nExplain what could cause this pattern, following the response schema.`,
-    config: {
-      systemInstruction: SYSTEM,
-      responseMimeType: 'application/json',
-      responseJsonSchema: SCHEMA,
-      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-      maxOutputTokens: 8192,
-    },
-  });
+  const base: Explanation = { model, generatedAt: new Date().toISOString(), facts, ai: null, aiStatus: 'up', disclaimer: 'AI-generated hypotheses from the recorded evidence above. Not a diagnosis: verify before acting.' };
+  if (!client) return { ...base, aiStatus: 'down', disclaimer: 'AI is down: this backend has no GEMINI_API_KEY configured. The observed facts above are complete.' };
+  let response: Awaited<ReturnType<GoogleGenAI['models']['generateContent']>>;
+  try {
+    response = await client.models.generateContent({
+      model,
+      contents: `Evidence recorded by Flakeprint (JSON):\n\n${JSON.stringify(facts, null, 2)}\n\nExplain what could cause this pattern, following the response schema.`,
+      config: {
+        systemInstruction: SYSTEM,
+        responseMimeType: 'application/json',
+        responseJsonSchema: SCHEMA,
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        maxOutputTokens: 8192,
+      },
+    });
+  } catch (e) {
+    // Quota exhausted, bad key, network: the facts still stand on their own.
+    const status = (e as { status?: number }).status;
+    const why = status === 429 ? 'Gemini quota or rate limit reached' : status === 401 || status === 403 ? 'Gemini rejected the API key' : 'Gemini did not answer';
+    return { ...base, aiStatus: 'down', disclaimer: `AI is down right now (${why}). The observed facts above are complete; try again later.` };
+  }
   const finish = response.candidates?.[0]?.finishReason;
   if (response.promptFeedback?.blockReason || finish === FinishReason.SAFETY || finish === FinishReason.PROHIBITED_CONTENT) {
     return { ...base, refused: true, disclaimer: 'The model declined to explain this evidence. The observed facts above are complete.' };

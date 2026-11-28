@@ -84,7 +84,7 @@ export default async function ExplainPage({ params, searchParams }: { params: Pr
 
       <h2>AI explanation (optional)</h2>
       {!backend ? (
-        <Panel>AI explanations run on the Flakeprint backend. Set FLAKEPRINT_BACKEND_URL and FLAKEPRINT_BACKEND_KEY (an analyst key) to enable them. The facts above are complete without it.</Panel>
+        <Panel>AI is down: this dashboard is not connected to a Flakeprint backend (set FLAKEPRINT_BACKEND_URL). The facts above are complete without it.</Panel>
       ) : !ask ? (
         <form method="get">
           <input type="hidden" name="ask" value="1" />
@@ -92,7 +92,7 @@ export default async function ExplainPage({ params, searchParams }: { params: Pr
           <button type="submit">Generate explanation</button>
         </form>
       ) : result && 'error' in result ? (
-        <Panel role="alert">Could not get an explanation: {result.error}</Panel>
+        <Panel role="alert">AI is down right now: {result.error}. The facts above are complete without it.</Panel>
       ) : result?.ai ? (
         <Panel role="note">
           <p>

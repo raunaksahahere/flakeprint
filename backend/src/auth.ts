@@ -1,52 +1,77 @@
-import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
-
-export type Role = 'viewer' | 'analyst' | 'maintainer' | 'admin';
-const RANK: Record<Role, number> = { viewer: 0, analyst: 1, maintainer: 2, admin: 3 };
-
-export interface Principal {
-  name: string;
-  role: Role;
-  /** Repos (owner/repo or owner/*) this key may touch; empty = all. */
-  scopes: string[];
-}
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 export const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
-/**
- * API keys from FLAKEPRINT_API_KEYS: entries `name:role:sha256(key)[:scope1|scope2]`, comma separated.
- * Only hashes are configured, so the plain key never sits in config. Example scope: `acme/*`.
- */
-export function parseKeys(spec: string | undefined): Map<string, Principal> {
-  const out = new Map<string, Principal>();
-  for (const raw of (spec ?? '').split(',').map((x) => x.trim()).filter(Boolean)) {
-    const [name, role, hash, scopes] = raw.split(':');
-    if (!name || !role || !hash || !(role in RANK) || !/^[0-9a-f]{64}$/.test(hash)) throw new Error(`invalid FLAKEPRINT_API_KEYS entry for "${name ?? '?'}" (name:role:sha256hex[:scopes])`);
-    out.set(hash, { name, role: role as Role, scopes: scopes ? scopes.split('|').filter(Boolean) : [] });
-  }
-  return out;
-}
-
-export function authenticate(keys: Map<string, Principal>, header: string | undefined): Principal | undefined {
-  const m = /^Bearer\s+(\S+)$/i.exec(header ?? '');
-  if (!m) return undefined;
-  const h = sha256(m[1]!);
-  // Constant-time compare against every stored hash.
-  let found: Principal | undefined;
-  for (const [stored, p] of keys) if (timingSafeEqual(Buffer.from(stored), Buffer.from(h))) found = p;
-  return found;
-}
-
-export function allows(p: Principal, need: Role, repo?: string): boolean {
-  if (RANK[p.role] < RANK[need]) return false;
-  if (!repo || !p.scopes.length) return true;
-  const r = repo.toLowerCase();
-  return p.scopes.some((s) => s.toLowerCase() === r || (s.endsWith('/*') && r.startsWith(s.slice(0, -1).toLowerCase())));
+const mac = (secret: string, data: string) => createHmac('sha256', secret).update(data).digest('base64url');
+function safeEqual(a: string, b: string): boolean {
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
 }
 
 /** GitHub webhook signature (X-Hub-Signature-256), constant time. */
 export function verifyGithubSignature(secret: string, body: Buffer, header: string | undefined): boolean {
   if (!header?.startsWith('sha256=')) return false;
-  const expected = Buffer.from('sha256=' + createHmac('sha256', secret).update(body).digest('hex'));
-  const got = Buffer.from(header);
-  return expected.length === got.length && timingSafeEqual(expected, got);
+  return safeEqual('sha256=' + createHmac('sha256', secret).update(body).digest('hex'), header);
+}
+
+/**
+ * Admin sign-in ("Sign in with GitHub"). GitHub keeps the account; the backend keeps nothing but a
+ * signed cookie with the GitHub login and an expiry. No session table and no stored GitHub token:
+ * the OAuth token is used once to read the login, then dropped.
+ */
+export interface Session {
+  login: string;
+  id: number;
+  exp: number;
+}
+
+export const SESSION_COOKIE = 'fp_session';
+export const STATE_COOKIE = 'fp_oauth_state';
+export const SESSION_HOURS = 12;
+
+export function signSession(secret: string, s: Session): string {
+  const data = Buffer.from(JSON.stringify(s)).toString('base64url');
+  return `${data}.${mac(secret, 'session:' + data)}`;
+}
+
+export function readSession(secret: string, value: string | undefined): Session | undefined {
+  const [data, sig] = (value ?? '').split('.');
+  if (!data || !sig || !safeEqual(sig, mac(secret, 'session:' + data))) return undefined;
+  try {
+    const s = JSON.parse(Buffer.from(data, 'base64url').toString('utf8')) as Session;
+    return typeof s.login === 'string' && typeof s.id === 'number' && typeof s.exp === 'number' && s.exp > Date.now() ? s : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Per-session CSRF token for admin forms and admin API calls (sent as x-flakeprint-csrf). */
+export const csrfToken = (secret: string, s: Session) => mac(secret, `csrf:${s.id}:${s.exp}`);
+export const checkCsrf = (secret: string, s: Session, token: unknown) => typeof token === 'string' && safeEqual(token, csrfToken(secret, s));
+
+export const randomToken = () => randomBytes(24).toString('base64url');
+
+export function parseCookies(header: string | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const part of (header ?? '').split(';')) {
+    const i = part.indexOf('=');
+    if (i <= 0) continue;
+    try {
+      out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+    } catch {
+      // malformed escape in someone else's cookie: ignore it
+    }
+  }
+  return out;
+}
+
+export function cookie(name: string, value: string, o: { maxAge: number; secure: boolean; path?: string }): string {
+  return `${name}=${encodeURIComponent(value)}; Path=${o.path ?? '/'}; Max-Age=${o.maxAge}; HttpOnly; SameSite=Lax${o.secure ? '; Secure' : ''}`;
+}
+
+/** FLAKEPRINT_ADMINS: comma-separated GitHub logins (or numeric user IDs). Checked on every request. */
+export function isAdmin(admins: string[], s: Session | undefined): boolean {
+  if (!s) return false;
+  return admins.some((a) => a.toLowerCase() === s.login.toLowerCase() || a === String(s.id));
 }

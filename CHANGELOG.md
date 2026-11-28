@@ -4,6 +4,19 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - 2026-11-28
+
+### Changed
+- The backend API is public: no API keys. Anyone can analyse reports, read history, ask for AI explanations, start stress runs and open tickets. `FLAKEPRINT_API_KEYS` and the dashboard's `FLAKEPRINT_BACKEND_KEY` are gone.
+- Admin is **Sign in with GitHub** (`/admin`, OAuth App via `GITHUB_OAUTH_CLIENT_ID` / `GITHUB_OAUTH_CLIENT_SECRET`), limited to the logins in `FLAKEPRINT_ADMINS`. The backend stores no users or GitHub tokens, only a signed 12-hour cookie. Admin writes need a per-session CSRF token. The admin page shows the audit log and runs retention.
+- AI is optional: without `GEMINI_API_KEY`, or when Gemini fails, explanations say "AI is down" (`aiStatus: "down"`) and still return the recorded facts instead of an error.
+
+### Security
+- Hourly limits per client IP and overall for AI, stress, tickets, sync and analyze (`429` with `Retry-After`). Admins are not limited.
+- Public stress runs may set only `runs` (1–10) and `ref`; a custom command, directory or report glob needs an admin, because it runs on the repository's Actions runners.
+- Storing uploaded results (`analyze` with `store`, `ingest`) is admin-only.
+- Ticket requests are deduplicated per test and provider.
+
 ## [0.5.0] - 2026-11-28
 
 ### Changed

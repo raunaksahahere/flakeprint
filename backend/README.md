@@ -13,34 +13,51 @@ dashboard work without it; the backend adds what needs a long-running service:
 | Orchestrate stress runs across environments: dispatches the reusable `stress.yml` matrix (Linux/Windows/macOS × env) | `POST /api/v1/repos/{owner}/{repo}/stress`, then `GET /api/v1/jobs/{id}` |
 | Optional AI explanation of a test's evidence (Gemini 3.8 Flash by default) — facts and AI hypotheses kept separate | `POST …/tests/{idHash}/explain`, `POST /api/v1/explain` |
 | Create a Jira or Linear issue for a flaky test | `POST …/tests/{idHash}/ticket` `{ "provider": "jira" \| "linear" }` |
-| Audit log of every write and AI call; retention | `GET /api/v1/audit`, `POST /api/v1/admin/prune` |
+| Admin: sign in with GitHub, audit log, retention | `GET /admin`, `GET /api/v1/audit`, `POST /api/v1/admin/prune` |
 | Status page and health | `GET /`, `GET /healthz` |
 
 Why not run the test containers on Render itself? A Render service is one container and cannot start
 other containers. The backend therefore *orchestrates*: it dispatches the stress matrix to GitHub
 Actions runners (real OS diversity), and `flakeprint stress` covers local Docker runs.
 
-## Security
+## Access
 
-- API keys with roles `viewer < analyst < maintainer < admin`, optionally scoped to repositories
-  (`acme/*`). Only SHA-256 hashes are configured: `FLAKEPRINT_API_KEYS="dash:viewer:<sha256>,ci:maintainer:<sha256>:acme/*"`.
-  Make a key: `key=$(openssl rand -hex 24); printf %s "$key" | sha256sum`.
+The API is **public**: anyone can analyse reports, read history, ask for an AI explanation, start a
+stress run or open a ticket, without a key. Only admin pages need a sign-in.
+
+- **Admin = Sign in with GitHub.** `/admin` sends you to GitHub, and GitHub asks you to authorize the
+  app. Only the GitHub logins in `FLAKEPRINT_ADMINS` get admin rights (audit log, prune, storing
+  uploaded results, custom stress commands). GitHub keeps the account. The backend stores no users, no
+  passwords and no GitHub token: the OAuth token is used once to read your login and is then dropped.
+  The sign-in lives in a signed, HttpOnly, SameSite cookie for 12 hours, and admin writes also need a
+  per-session CSRF token.
+- **Costly calls have hourly limits** per client IP and in total. The defaults are: AI 20/IP and
+  200 overall; stress 3/IP and 20 overall; tickets 5/IP and 30 overall; sync 20/IP; analyze 60/IP.
+  Admins are not limited. Cached explanations and existing tickets don't count against the limits.
+- **Stress runs from the public** may choose only `runs` (1–10) and `ref`. The test command, directory
+  and report glob come from the repository's workflow, because they run on its Actions runners.
+- **AI is optional.** Without `GEMINI_API_KEY`, or when Gemini fails (quota, bad key, outage), the
+  response says "AI is down" and still returns the recorded facts.
 - GitHub webhooks are verified with `X-Hub-Signature-256` (constant time) and are idempotent per
   `X-GitHub-Delivery`.
-- Every mutating call and every AI request is written to the audit log with the key name and role.
+- Every write, AI request, stress run, ticket and sign-in is in the audit log, with the GitHub login
+  (or `public`) and the client IP.
 - AI explanations send only the recorded facts (redacted messages, outcomes, durations, environment
   labels), never source code or tokens. The model is told to give hypotheses, not a diagnosis, and its
   output is shown separately from the observed facts. Results are cached per evidence hash.
-- The status page shows counts and job states only. Set `FLAKEPRINT_PUBLIC_STATUS=false` to hide it.
+- Repeating a ticket request for the same test returns the existing issue instead of a duplicate.
 
 ## Configuration
 
 | Variable | Purpose |
 |---|---|
-| `FLAKEPRINT_API_KEYS` | Hashed API keys with roles and scopes (required for the API) |
+| `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET` | GitHub OAuth App for admin sign-in |
+| `FLAKEPRINT_ADMINS` | GitHub logins allowed into `/admin`, comma separated |
+| `FLAKEPRINT_SESSION_SECRET` | Signs the sign-in cookie (Render generates it) |
+| `FLAKEPRINT_PUBLIC_URL` | Public base URL for the OAuth callback (defaults to Render's `RENDER_EXTERNAL_URL`) |
 | `GITHUB_TOKEN` | Reads `flakeprint-data` (contents: read) and dispatches stress runs (actions: write) |
 | `GITHUB_WEBHOOK_SECRET` | Enables `POST /webhooks/github` (events: `workflow_run`, `push`) |
-| `GEMINI_API_KEY` | Enables AI explanations (optional). Create it in Google AI Studio → Get API key |
+| `GEMINI_API_KEY` | AI explanations (optional; without it they say "AI is down"). Google AI Studio → Get API key |
 | `FLAKEPRINT_AI_MODEL` | Gemini model ID (default `gemini-3.8-flash`) |
 | `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN`, `JIRA_PROJECT_KEY` | Jira tickets (optional) |
 | `LINEAR_API_KEY`, `LINEAR_TEAM_ID` | Linear tickets (optional) |
@@ -53,15 +70,12 @@ the free Render plan (no persistent disk) works.
 
 ## Getting each secret
 
-**`FLAKEPRINT_API_KEYS`**: passwords that you invent for callers of this backend (the dashboard, CI jobs, you with curl). Render stores only their SHA-256 hashes, together with a name and a role.
+**Admin sign-in (`GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`)**: GitHub → Settings → Developer settings → **OAuth Apps** → New OAuth App:
+- Application name: `Flakeprint backend`. Homepage URL: `https://<service>.onrender.com`.
+- Authorization callback URL: `https://<service>.onrender.com/auth/github/callback`.
+- Register, copy the **Client ID**, then **Generate a new client secret** and copy it. Paste both into Render only.
 
-```bash
-key=$(openssl rand -hex 24)          # keep this; it is what callers send as "Authorization: Bearer <key>"
-printf %s "$key" | sha256sum         # put the hash in FLAKEPRINT_API_KEYS
-# FLAKEPRINT_API_KEYS=dashboard:analyst:<hash1>,me:admin:<hash2>
-```
-
-Give the dashboard an `analyst` key (`FLAKEPRINT_BACKEND_KEY` on Vercel), and keep an `admin` key for yourself.
+No database is needed for sign-ins: GitHub holds the accounts, and the backend keeps only a signed cookie in the browser. Put your GitHub login in `FLAKEPRINT_ADMINS`. `FLAKEPRINT_SESSION_SECRET` is generated by the blueprint; changing it signs everyone out.
 
 **`GITHUB_TOKEN`**: lets the backend read `flakeprint-data` and start stress runs. Create it at GitHub → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate:
 - Repository access: only the repositories you want analysed (for example `flakeprint` and `flakeprint-demo`).
@@ -79,23 +93,23 @@ Give the dashboard an `analyst` key (`FLAKEPRINT_BACKEND_KEY` on Vercel), and ke
 2. Fill in the secret variables Render asks for.
 3. Optional: add a GitHub webhook on your repositories → `https://<service>.onrender.com/webhooks/github`,
    content type `application/json`, the same secret, events *Workflow runs* and *Pushes*.
-4. Point the dashboard at it: `FLAKEPRINT_BACKEND_URL=https://<service>.onrender.com` and
-   `FLAKEPRINT_BACKEND_KEY=<an analyst key>`.
+4. Point the dashboard at it: `FLAKEPRINT_BACKEND_URL=https://<service>.onrender.com` (no key needed).
+5. Open `https://<service>.onrender.com/admin` → **Sign in with GitHub**.
 
 ## Self-hosting
 
 ```bash
 docker build -f backend/Dockerfile -t flakeprint-backend .
-docker run -p 8080:8080 -v flakeprint:/data -e FLAKEPRINT_API_KEYS=... -e GITHUB_TOKEN=... flakeprint-backend
+docker run -p 8080:8080 -v flakeprint:/data -e GITHUB_TOKEN=... -e FLAKEPRINT_SESSION_SECRET=$(openssl rand -hex 32) flakeprint-backend
 ```
 
 ## Examples
 
 ```bash
-curl -s -X POST $URL/api/v1/analyze -H "authorization: Bearer $KEY" -H 'content-type: application/json' \
+curl -s -X POST $URL/api/v1/analyze -H 'content-type: application/json' \
   -d "{\"repo\":\"acme/shop\",\"reports\":[{\"name\":\"junit.xml\",\"content\":$(jq -Rs . < reports/junit.xml)}]}"
-curl -s -X POST $URL/api/v1/repos/acme/shop/stress -H "authorization: Bearer $KEY" \
-  -d '{"command":"npm ci && npm test","results":"reports/*.xml","runs":5}'
+curl -s -X POST $URL/api/v1/repos/acme/shop/stress -d '{"runs":5}'      # command comes from the repo's stress workflow
+curl -s -X POST $URL/api/v1/repos/acme/shop/tests/<idHash>/explain      # "aiStatus": "up" or "down"
 ```
 
 Development: `pnpm --filter @flakeprint/backend test` (in-process server with mocked GitHub, Gemini, Jira and Linear).

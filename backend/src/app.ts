@@ -23,17 +23,29 @@ import {
 } from '@flakeprint/core';
 import type { AttemptShard, TestSettings } from '@flakeprint/core';
 import { evidenceFacts, evidenceKey, explain } from './ai.ts';
-import { allows, authenticate, parseKeys, verifyGithubSignature } from './auth.ts';
-import type { Principal, Role } from './auth.ts';
+import { SESSION_COOKIE, SESSION_HOURS, STATE_COOKIE, checkCsrf, cookie, csrfToken, isAdmin, parseCookies, randomToken, readSession, signSession, verifyGithubSignature } from './auth.ts';
+import type { Session } from './auth.ts';
 import { Store } from './db.ts';
 import { GitHub } from './github.ts';
-import { statusPage } from './page.ts';
+import { adminPage, statusPage } from './page.ts';
+import { DEFAULT_LIMITS, RateLimiter } from './ratelimit.ts';
+import type { Bucket, Limits } from './ratelimit.ts';
 import { createJira, createLinear } from './tickets.ts';
 
 export interface AppConfig {
   dbPath: string;
-  apiKeys?: string;
   webhookSecret?: string;
+  /** GitHub OAuth App for admin sign-in. */
+  oauthClientId?: string;
+  oauthClientSecret?: string;
+  /** GitHub logins (or user IDs) allowed into /admin. */
+  admins: string[];
+  /** Signs the session cookie. Without it a random one is used, so sign-ins end on restart. */
+  sessionSecret: string;
+  /** Public base URL (for the OAuth callback). Defaults to RENDER_EXTERNAL_URL, then the request host. */
+  publicUrl?: string;
+  githubWebUrl: string;
+  limits?: Partial<Limits>;
   githubToken?: string;
   githubApiUrl: string;
   dataBranch: string;
@@ -51,7 +63,12 @@ export interface AppConfig {
 export function configFromEnv(env: Record<string, string | undefined> = process.env): AppConfig {
   return {
     dbPath: env.FLAKEPRINT_DB ?? '/data/flakeprint.db',
-    ...(env.FLAKEPRINT_API_KEYS ? { apiKeys: env.FLAKEPRINT_API_KEYS } : {}),
+    ...(env.GITHUB_OAUTH_CLIENT_ID ? { oauthClientId: env.GITHUB_OAUTH_CLIENT_ID } : {}),
+    ...(env.GITHUB_OAUTH_CLIENT_SECRET ? { oauthClientSecret: env.GITHUB_OAUTH_CLIENT_SECRET } : {}),
+    admins: (env.FLAKEPRINT_ADMINS ?? '').split(',').map((x) => x.trim()).filter(Boolean),
+    sessionSecret: env.FLAKEPRINT_SESSION_SECRET || randomToken(),
+    ...(env.FLAKEPRINT_PUBLIC_URL || env.RENDER_EXTERNAL_URL ? { publicUrl: (env.FLAKEPRINT_PUBLIC_URL || env.RENDER_EXTERNAL_URL)!.replace(/\/+$/, '') } : {}),
+    githubWebUrl: (env.GITHUB_WEB_URL ?? 'https://github.com').replace(/\/$/, ''),
     ...(env.GITHUB_WEBHOOK_SECRET ? { webhookSecret: env.GITHUB_WEBHOOK_SECRET } : {}),
     ...(env.GITHUB_TOKEN ? { githubToken: env.GITHUB_TOKEN } : {}),
     githubApiUrl: (env.GITHUB_API_URL ?? 'https://api.github.com').replace(/\/$/, ''),
@@ -68,7 +85,11 @@ export function configFromEnv(env: Record<string, string | undefined> = process.
 }
 
 class HttpError extends Error {
-  constructor(readonly status: number, message: string) {
+  constructor(
+    readonly status: number,
+    message: string,
+    readonly headers: Record<string, string> = {},
+  ) {
     super(message);
   }
 }
@@ -87,14 +108,26 @@ async function readBody(req: IncomingMessage): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
-function json(res: ServerResponse, status: number, body: unknown) {
-  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+function json(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) {
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...headers });
   res.end(JSON.stringify(body));
+}
+
+const HTML_HEADERS = { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'", 'x-frame-options': 'DENY', 'referrer-policy': 'same-origin' };
+
+/** Who is calling: a signed-in admin, a signed-in non-admin, or the public. */
+interface Caller {
+  session?: Session;
+  admin: boolean;
+  actor: string;
+  ip: string;
 }
 
 export function createApp(cfg: AppConfig) {
   const store = new Store(cfg.dbPath);
-  const keys = parseKeys(cfg.apiKeys);
+  const limiter = new RateLimiter({ ...DEFAULT_LIMITS, ...cfg.limits });
+  const oauthOn = !!(cfg.oauthClientId && cfg.oauthClientSecret);
+  const fetchImpl = cfg.fetchImpl ?? fetch;
   const gh = new GitHub({ apiUrl: cfg.githubApiUrl, ...(cfg.githubToken ? { token: cfg.githubToken } : {}), ...(cfg.fetchImpl ? { fetchImpl: cfg.fetchImpl } : {}) });
   const log = cfg.log ?? ((m: string) => console.log(m));
   const startedAt = new Date().toISOString();
@@ -142,29 +175,117 @@ export function createApp(cfg: AppConfig) {
     return n;
   }
 
-  function need(req: IncomingMessage, role: Role, repo?: string): Principal {
-    const p = authenticate(keys, req.headers.authorization);
-    if (!p) throw new HttpError(401, 'missing or invalid API key');
-    if (!allows(p, role, repo)) throw new HttpError(403, `requires role ${role}${repo ? ` on ${repo}` : ''}`);
-    return p;
+  function caller(req: IncomingMessage): Caller {
+    const session = readSession(cfg.sessionSecret, parseCookies(req.headers.cookie)[SESSION_COOKIE]);
+    const admin = isAdmin(cfg.admins, session);
+    const ip = String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? '').split(',')[0]!.trim() || 'unknown';
+    return { ...(session ? { session } : {}), admin, actor: session?.login ?? 'public', ip };
   }
 
-  function audit(req: IncomingMessage, p: Principal, action: string, target?: string, detail?: unknown) {
-    store.audit({ actor: p.name, role: p.role, action, ...(target ? { target } : {}), ...(detail !== undefined ? { detail } : {}), ip: String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? '').split(',')[0]!.trim() });
+  /** Admin-only: a GitHub sign-in listed in FLAKEPRINT_ADMINS. Writes also need the CSRF token. */
+  function needAdmin(c: Caller, csrf?: unknown): Session {
+    if (!c.session) throw new HttpError(401, 'sign in with GitHub at /admin');
+    if (!c.admin) throw new HttpError(403, `${c.session.login} is not an admin of this backend`);
+    if (csrf !== undefined && !checkCsrf(cfg.sessionSecret, c.session, csrf)) throw new HttpError(403, 'missing or invalid CSRF token');
+    return c.session;
+  }
+
+  /** Hourly limits for the public; admins are not limited. */
+  function limit(c: Caller, bucket: Bucket) {
+    if (c.admin) return;
+    const r = limiter.take(bucket, c.ip);
+    if (!r.ok) throw new HttpError(429, `${bucket} limit reached for ${r.scope === 'you' ? 'your address' : 'this backend'}; retry in ${Math.ceil(r.retryAfter / 60)} min`, { 'retry-after': String(r.retryAfter) });
+  }
+
+  function audit(c: Caller, action: string, target?: string, detail?: unknown) {
+    store.audit({ actor: c.actor, role: c.admin ? 'admin' : c.session ? 'user' : 'public', action, ...(target ? { target } : {}), ...(detail !== undefined ? { detail } : {}), ip: c.ip });
+  }
+
+  function baseUrl(req: IncomingMessage): string {
+    if (cfg.publicUrl) return cfg.publicUrl;
+    const proto = String(req.headers['x-forwarded-proto'] ?? 'http').split(',')[0]!.trim();
+    return `${proto}://${req.headers.host ?? 'localhost'}`;
+  }
+
+  async function form(req: IncomingMessage): Promise<URLSearchParams> {
+    return new URLSearchParams((await readBody(req)).toString('utf8'));
+  }
+
+  function redirect(res: ServerResponse, to: string, cookies: string[] = []) {
+    res.writeHead(303, { location: to, 'cache-control': 'no-store', ...(cookies.length ? { 'set-cookie': cookies } : {}) });
+    res.end();
+  }
+
+  /** Explanation with caching; the Gemini call itself counts against the `ai` limit. */
+  async function explainFacts(c: Caller, repo: string, idHash: string, facts: ReturnType<typeof evidenceFacts>, source: string) {
+    const key = evidenceKey(facts);
+    const cached = store.cachedExplanation(repo, idHash, key);
+    if (cached) return { ...(cached as object), cached: true };
+    if (cfg.gemini) limit(c, 'ai');
+    const e = await explain(cfg.gemini, facts, cfg.aiModel);
+    if (e.ai) store.saveExplanation(repo, idHash, key, e);
+    audit(c, 'explain', `${repo}#${facts.test.id}`, { ai: e.aiStatus, refused: !!e.refused, source });
+    return e;
   }
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const url = new URL(req.url ?? '/', 'http://local');
     const path = url.pathname.replace(/\/+$/, '') || '/';
     const method = req.method ?? 'GET';
+    const c = caller(req);
     let m: RegExpExecArray | null;
 
-    if (method === 'GET' && path === '/healthz') return json(res, 200, { status: 'ok', detector: DETECTOR_VERSION, startedAt, ...store.stats(), ai: !!cfg.gemini, github: !!cfg.githubToken, webhooks: !!cfg.webhookSecret });
+    if (method === 'GET' && path === '/healthz') return json(res, 200, { status: 'ok', detector: DETECTOR_VERSION, startedAt, ...store.stats(), ai: cfg.gemini ? 'up' : 'down', github: !!cfg.githubToken, webhooks: !!cfg.webhookSecret, adminLogin: oauthOn, public: true });
 
     if (method === 'GET' && path === '/') {
       if (!cfg.publicStatus) return json(res, 200, { service: 'flakeprint-backend', detector: DETECTOR_VERSION });
-      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'", 'x-frame-options': 'DENY' });
+      res.writeHead(200, HTML_HEADERS);
       return void res.end(statusPage({ startedAt, stats: store.stats(), repos: store.repos(), jobs: store.recentJobs(15), analyses: store.recentAnalyses(10), ai: !!cfg.gemini, github: !!cfg.githubToken, webhooks: !!cfg.webhookSecret, detector: DETECTOR_VERSION }));
+    }
+
+    // ---- admin: "Sign in with GitHub" (OAuth App), then FLAKEPRINT_ADMINS decides ----
+    if (method === 'GET' && path === '/auth/github') {
+      if (!oauthOn) throw new HttpError(503, 'GitHub sign-in is not configured (GITHUB_OAUTH_CLIENT_ID, GITHUB_OAUTH_CLIENT_SECRET)');
+      const state = randomToken();
+      const q = new URLSearchParams({ client_id: cfg.oauthClientId!, redirect_uri: `${baseUrl(req)}/auth/github/callback`, state, allow_signup: 'false' });
+      res.writeHead(302, { location: `${cfg.githubWebUrl}/login/oauth/authorize?${q}`, 'cache-control': 'no-store', 'set-cookie': cookie(STATE_COOKIE, state, { maxAge: 600, secure: baseUrl(req).startsWith('https:'), path: '/auth' }) });
+      return void res.end();
+    }
+    if (method === 'GET' && path === '/auth/github/callback') {
+      if (!oauthOn) throw new HttpError(503, 'GitHub sign-in is not configured');
+      const state = url.searchParams.get('state');
+      const code = url.searchParams.get('code');
+      const expected = parseCookies(req.headers.cookie)[STATE_COOKIE];
+      if (!code || !state || !expected || state !== expected) throw new HttpError(400, 'sign-in expired or was not started here; open /admin and try again');
+      const secure = baseUrl(req).startsWith('https:');
+      const tok = await fetchImpl(`${cfg.githubWebUrl}/login/oauth/access_token`, { method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/json' }, body: JSON.stringify({ client_id: cfg.oauthClientId, client_secret: cfg.oauthClientSecret, code, redirect_uri: `${baseUrl(req)}/auth/github/callback` }) });
+      const t = (await tok.json().catch(() => ({}))) as { access_token?: string; error_description?: string };
+      if (!t.access_token) throw new HttpError(401, `GitHub sign-in failed: ${t.error_description ?? tok.status}`);
+      // The token is used once to read who signed in, then dropped: nothing about GitHub is stored.
+      const u = await fetchImpl(`${cfg.githubApiUrl}/user`, { headers: { authorization: `Bearer ${t.access_token}`, accept: 'application/vnd.github+json', 'user-agent': 'flakeprint-backend' } });
+      const user = (await u.json().catch(() => ({}))) as { login?: string; id?: number };
+      if (!u.ok || !user.login || typeof user.id !== 'number') throw new HttpError(502, 'could not read the GitHub user');
+      const session: Session = { login: user.login, id: user.id, exp: Date.now() + SESSION_HOURS * 3600_000 };
+      const who: Caller = { session, admin: isAdmin(cfg.admins, session), actor: user.login, ip: c.ip };
+      audit(who, 'sign-in', user.login);
+      return redirect(res, '/admin', [cookie(SESSION_COOKIE, signSession(cfg.sessionSecret, session), { maxAge: SESSION_HOURS * 3600, secure }), cookie(STATE_COOKIE, '', { maxAge: 0, secure, path: '/auth' })]);
+    }
+    if (method === 'POST' && path === '/auth/logout') {
+      const f = await form(req);
+      if (c.session && !checkCsrf(cfg.sessionSecret, c.session, f.get('csrf'))) throw new HttpError(403, 'missing or invalid CSRF token');
+      return redirect(res, '/admin', [cookie(SESSION_COOKIE, '', { maxAge: 0, secure: baseUrl(req).startsWith('https:') })]);
+    }
+    if (method === 'GET' && path === '/admin') {
+      res.writeHead(200, HTML_HEADERS);
+      const notice = url.searchParams.get('pruned') ? `Prune queued as job ${url.searchParams.get('pruned')}.` : undefined;
+      return void res.end(adminPage({ configured: oauthOn && cfg.admins.length > 0, ...(c.session ? { login: c.session.login, csrf: csrfToken(cfg.sessionSecret, c.session) } : {}), admin: c.admin, ...(notice ? { notice } : {}), retentionDays: cfg.retentionDays, audit: c.admin ? store.auditLog(200) : [] }));
+    }
+    if (method === 'POST' && path === '/admin/prune') {
+      needAdmin(c, (await form(req)).get('csrf') ?? '');
+      const job = store.enqueue('prune', undefined, { days: cfg.retentionDays });
+      audit(c, 'prune', undefined, { days: cfg.retentionDays });
+      void work();
+      return redirect(res, `/admin?pruned=${job}`);
     }
 
     // GitHub webhook: HMAC-verified, idempotent per delivery ID.
@@ -188,18 +309,17 @@ export function createApp(cfg: AppConfig) {
       return json(res, 200, { ignored: event });
     }
 
-    if (method === 'GET' && path === '/api/v1/repos') {
-      const p = need(req, 'viewer');
-      return json(res, 200, { repos: store.repos().filter((r) => allows(p, 'viewer', r.repo)) });
-    }
+    if (method === 'GET' && path === '/api/v1/repos') return json(res, 200, { repos: store.repos() });
 
     // Stateless analysis of uploaded reports (any supported format), optionally against mirrored history.
     if (method === 'POST' && path === '/api/v1/analyze') {
       const body = JSON.parse((await readBody(req)).toString('utf8') || '{}') as { repo?: string; sha?: string; reports?: Array<{ name: string; content: string }>; settings?: Partial<TestSettings>; useHistory?: boolean; store?: boolean };
       const repo = body.repo ?? 'adhoc/analysis';
       if (!REPO.test(repo)) throw new HttpError(400, 'repo must be owner/name');
-      const p = need(req, 'analyst', repo);
       if (!Array.isArray(body.reports) || !body.reports.length) throw new HttpError(400, 'reports: [{ name, content }] required');
+      // Storing uploaded results into a repository's history is admin-only: the public must not be able to rewrite it.
+      if (body.store) needAdmin(c, req.headers['x-flakeprint-csrf'] ?? '');
+      limit(c, 'analyze');
       const parsed = body.reports.slice(0, 200).map((r) => parseReport(String(r.content), String(r.name)));
       const results = buildResults(parsed);
       const settings: TestSettings = { workflow: 'api', job: 'analyze', os: 'unknown', arch: 'unknown', ...body.settings };
@@ -215,7 +335,7 @@ export function createApp(cfg: AppConfig) {
       const risk = predictFlakeRisk(buildTestStats(all), new Set(results.map((r) => r.testId)));
       const id = store.saveAnalysis(repo, sha, report.counts, report);
       if (body.store) store.putShard(repo, shard);
-      audit(req, p, 'analyze', repo, { reports: parsed.length, tests: results.length, stored: !!body.store });
+      audit(c, 'analyze', repo, { reports: parsed.length, tests: results.length, stored: !!body.store });
       return json(res, 200, { id, formats: parsed.map((r) => r.format), report, flakeRisk: risk });
     }
 
@@ -223,15 +343,8 @@ export function createApp(cfg: AppConfig) {
     if (method === 'POST' && path === '/api/v1/explain') {
       const b = JSON.parse((await readBody(req)).toString('utf8') || '{}') as { repo?: string; facts?: ReturnType<typeof evidenceFacts> };
       if (!b.repo || !REPO.test(b.repo) || !b.facts?.test?.id) throw new HttpError(400, 'repo and facts required');
-      const p = need(req, 'analyst', b.repo);
-      const key = evidenceKey(b.facts);
-      const idHash = key.slice(0, 16);
-      const cached = store.cachedExplanation(b.repo, idHash, key);
-      if (cached) return json(res, 200, { ...(cached as object), cached: true });
-      const e = await explain(cfg.gemini, b.facts, cfg.aiModel);
-      if (e.ai) store.saveExplanation(b.repo, idHash, key, e);
-      audit(req, p, 'explain', `${b.repo}#${b.facts.test.id}`, { ai: !!e.ai, refused: !!e.refused, source: 'client-facts' });
-      return json(res, 200, e);
+      if (JSON.stringify(b.facts).length > 200_000) throw new HttpError(413, 'facts too large');
+      return json(res, 200, await explainFacts(c, b.repo, evidenceKey(b.facts).slice(0, 16), b.facts, 'client-facts'));
     }
 
     if ((m = /^\/api\/v1\/repos\/([^/]+\/[^/]+)\/(ingest|sync|overview|tests|analytics|stress)$/.exec(path))) {
@@ -239,7 +352,8 @@ export function createApp(cfg: AppConfig) {
       if (!REPO.test(repo)) throw new HttpError(400, 'bad repo');
       const what = m[2]!;
       if (method === 'POST' && what === 'ingest') {
-        const p = need(req, 'maintainer', repo);
+        // Writing history directly is admin-only (CI uses the data branch + webhook/sync instead).
+        needAdmin(c, req.headers['x-flakeprint-csrf'] ?? '');
         // Body: newline-separated base64 of .ndjson.gz shards (as written to the data branch).
         const lines = (await readBody(req)).toString('utf8').split(/\s+/).filter(Boolean);
         let added = 0;
@@ -253,31 +367,39 @@ export function createApp(cfg: AppConfig) {
             errors.push((e as Error).message);
           }
         }
-        audit(req, p, 'ingest', repo, { added, errors: errors.length });
+        audit(c, 'ingest', repo, { added, errors: errors.length });
         return json(res, errors.length && !added ? 400 : 200, { added, duplicates: lines.length - added - errors.length, errors: errors.slice(0, 10) });
       }
       if (method === 'POST' && what === 'sync') {
-        const p = need(req, 'maintainer', repo);
         if (!cfg.githubToken) throw new HttpError(503, 'GITHUB_TOKEN is not configured');
+        limit(c, 'sync');
         const job = store.enqueue('sync', repo, { reason: 'api' });
-        audit(req, p, 'sync', repo);
+        audit(c, 'sync', repo);
         void work();
         return json(res, 202, { job });
       }
       if (method === 'POST' && what === 'stress') {
-        const p = need(req, 'maintainer', repo);
         if (!cfg.githubToken) throw new HttpError(503, 'GITHUB_TOKEN is not configured');
         const b = JSON.parse((await readBody(req)).toString('utf8') || '{}') as Record<string, unknown>;
         const target = cfg.stressRepo ?? repo;
+        const ref = String(b.ref ?? 'main');
+        if (!/^[A-Za-z0-9._/-]{1,100}$/.test(ref) || ref.includes('..')) throw new HttpError(400, 'bad ref');
         const inputs: Record<string, string> = {};
-        for (const k of ['command', 'working-directory', 'results', 'runs']) if (b[k] !== undefined) inputs[k] = String(b[k]).slice(0, 500);
-        const job = store.enqueue('stress', repo, { repo: target, ref: String(b.ref ?? 'main'), inputs });
-        audit(req, p, 'stress', repo, { target, inputs });
+        if (b.runs !== undefined) inputs.runs = String(Math.min(10, Math.max(1, Math.round(Number(b.runs) || 1))));
+        // The command runs on the repository's Actions runners, so only admins may change it.
+        // Public callers get the command, directory and report glob configured in the workflow.
+        const custom = ['command', 'working-directory', 'results'].filter((k) => b[k] !== undefined);
+        if (custom.length) {
+          needAdmin(c, req.headers['x-flakeprint-csrf'] ?? '');
+          for (const k of custom) inputs[k] = String(b[k]).slice(0, 500);
+        }
+        limit(c, 'stress');
+        const job = store.enqueue('stress', repo, { repo: target, ref, inputs });
+        audit(c, 'stress', repo, { target, ref, inputs });
         void work();
         return json(res, 202, { job, note: `dispatches ${cfg.stressWorkflow} on ${target}; poll /api/v1/jobs/${job}` });
       }
       if (method !== 'GET') throw new HttpError(405, 'method not allowed');
-      need(req, 'viewer', repo);
       const h = history(repo);
       if (what === 'overview') return json(res, 200, { repo, overview: repoOverview(h.shards, h.stats), flakeRisk: predictFlakeRisk(h.stats), debt: flakeDebt(h.stats, (s) => h.health.get(s.idHash) ?? 'healthy') });
       if (what === 'tests') {
@@ -294,29 +416,24 @@ export function createApp(cfg: AppConfig) {
       const repo = decodeURIComponent(m[1]!);
       if (!REPO.test(repo)) throw new HttpError(400, 'bad repo');
       const sub = m[3];
-      const p = need(req, sub ? 'analyst' : 'viewer', repo);
       const h = history(repo);
       const s = h.stats.find((x) => x.idHash === m![2]);
       if (!s) throw new HttpError(404, 'test not found');
       const health = h.health.get(s.idHash) ?? 'healthy';
       if (!sub && method === 'GET') return json(res, 200, { repo, test: statsRow(s, health), advice: recommend(s, health), timeline: s.timeline.slice(-100) });
-      if (sub === '/explain' && method === 'POST') {
-        const facts = evidenceFacts(s, health);
-        const key = evidenceKey(facts);
-        const cached = store.cachedExplanation(repo, s.idHash, key);
-        if (cached) return json(res, 200, { ...(cached as object), cached: true });
-        const e = await explain(cfg.gemini, facts, cfg.aiModel);
-        if (e.ai) store.saveExplanation(repo, s.idHash, key, e);
-        audit(req, p, 'explain', `${repo}#${s.idHash}`, { ai: !!e.ai, refused: !!e.refused });
-        return json(res, 200, e);
-      }
+      if (sub === '/explain' && method === 'POST') return json(res, 200, await explainFacts(c, repo, s.idHash, evidenceFacts(s, health), 'history'));
       if (sub === '/ticket' && method === 'POST') {
         const b = JSON.parse((await readBody(req)).toString('utf8') || '{}') as { provider?: string };
         const fn = b.provider === 'linear' ? createLinear : b.provider === 'jira' ? createJira : undefined;
         if (!fn) throw new HttpError(400, 'provider must be jira or linear');
+        // One ticket per test and provider: a repeat returns the existing one instead of a duplicate.
+        const target = `${repo.toLowerCase()}#${s.idHash}#${b.provider}`;
+        const existing = store.lastAuditDetail('ticket', target);
+        if (existing) return json(res, 200, { ...(existing as object), existing: true });
+        limit(c, 'ticket');
         try {
-          const t = await fn(cfg.env, s, repo, cfg.fetchImpl ?? fetch);
-          audit(req, p, 'ticket', `${repo}#${s.idHash}`, t);
+          const t = await fn(cfg.env, s, repo, fetchImpl);
+          audit(c, 'ticket', target, t);
           return json(res, 201, t);
         } catch (e) {
           throw new HttpError(/not configured/.test((e as Error).message) ? 503 : 502, (e as Error).message);
@@ -326,9 +443,8 @@ export function createApp(cfg: AppConfig) {
     }
 
     if ((m = /^\/api\/v1\/orgs\/([A-Za-z0-9_.-]{1,100})\/overview$/.exec(path)) && method === 'GET') {
-      const p = need(req, 'viewer');
       const org = m[1]!;
-      const repos = store.repos(org).filter((r) => allows(p, 'viewer', r.repo));
+      const repos = store.repos(org);
       const rows = repos.map((r) => {
         const h = history(r.repo);
         const o = repoOverview(h.shards, h.stats);
@@ -339,7 +455,6 @@ export function createApp(cfg: AppConfig) {
     }
 
     if ((m = /^\/api\/v1\/jobs\/(\d+)$/.exec(path)) && method === 'GET') {
-      need(req, 'viewer');
       const job = store.job(Number(m[1]));
       if (!job) throw new HttpError(404, 'job not found');
       const run = job.kind === 'stress' && (job.result as { runId?: number } | undefined)?.runId ? await gh.run(String(job.payload.repo), (job.result as { runId: number }).runId) : undefined;
@@ -347,13 +462,13 @@ export function createApp(cfg: AppConfig) {
     }
 
     if (method === 'GET' && path === '/api/v1/audit') {
-      need(req, 'admin');
+      needAdmin(c);
       return json(res, 200, { audit: store.auditLog(Number(url.searchParams.get('limit') ?? 100)) });
     }
     if (method === 'POST' && path === '/api/v1/admin/prune') {
-      const p = need(req, 'admin');
+      needAdmin(c, req.headers['x-flakeprint-csrf'] ?? '');
       const job = store.enqueue('prune', undefined, { days: cfg.retentionDays });
-      audit(req, p, 'prune', undefined, { days: cfg.retentionDays });
+      audit(c, 'prune', undefined, { days: cfg.retentionDays });
       void work();
       return json(res, 202, { job });
     }
@@ -365,7 +480,7 @@ export function createApp(cfg: AppConfig) {
     handle(req, res).catch((e: unknown) => {
       const status = e instanceof HttpError ? e.status : e instanceof SyntaxError ? 400 : 500;
       if (status === 500) log(`error ${req.method} ${req.url}: ${(e as Error).stack ?? e}`);
-      if (!res.headersSent) json(res, status, { error: status === 500 ? 'internal error' : (e as Error).message });
+      if (!res.headersSent) json(res, status, { error: status === 500 ? 'internal error' : (e as Error).message }, e instanceof HttpError ? e.headers : {});
       else res.end();
     });
   };

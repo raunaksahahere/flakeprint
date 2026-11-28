@@ -85,7 +85,6 @@ beforeAll(async () => {
       GITHUB_WEB_URL: state.baseUrl,
       GITHUB_API_URL: state.baseUrl,
       FLAKEPRINT_BACKEND_URL: `${state.baseUrl}/backend`,
-      FLAKEPRINT_BACKEND_KEY: 'backend-test-key',
     },
     stdio: 'ignore',
     detached: true, // own process group, so teardown also stops the next-server child

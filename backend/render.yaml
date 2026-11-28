@@ -11,13 +11,20 @@ services:
     healthCheckPath: /healthz
     autoDeploy: true
     envVars:
-      - key: FLAKEPRINT_API_KEYS        # name:role:sha256(key)[:scope|scope], comma separated
-        sync: false
+      # The API is public (no keys). Admin = "Sign in with GitHub", limited to FLAKEPRINT_ADMINS.
       - key: GITHUB_TOKEN               # fine-grained token: contents read, actions read/write (stress)
         sync: false
+      - key: GITHUB_OAUTH_CLIENT_ID     # GitHub OAuth App for admin sign-in (see backend/README.md)
+        sync: false
+      - key: GITHUB_OAUTH_CLIENT_SECRET
+        sync: false
+      - key: FLAKEPRINT_ADMINS          # GitHub logins allowed into /admin, comma separated
+        value: raunaksahahere
+      - key: FLAKEPRINT_SESSION_SECRET  # signs the admin sign-in cookie; Render generates it
+        generateValue: true
       - key: GITHUB_WEBHOOK_SECRET
         sync: false
-      - key: GEMINI_API_KEY             # optional: AI explanations (Google AI Studio key)
+      - key: GEMINI_API_KEY             # optional: without it, explanations say "AI is down" and show facts only
         sync: false
       - key: FLAKEPRINT_AI_MODEL
         value: gemini-3.8-flash

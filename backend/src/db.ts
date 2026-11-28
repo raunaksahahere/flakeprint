@@ -95,7 +95,13 @@ export class Store {
   }
 
   auditLog(limit = 100) {
-    return this.db.prepare('SELECT * FROM audit ORDER BY id DESC LIMIT ?').all(limit);
+    return this.db.prepare('SELECT * FROM audit ORDER BY id DESC LIMIT ?').all(Math.min(Math.max(1, limit || 100), 1000)) as Array<{ id: number; at: string; actor: string; role: string; action: string; target: string | null; detail: string | null; ip: string | null }>;
+  }
+
+  /** Detail of the latest audit entry for an action on a target (e.g. a ticket already created). */
+  lastAuditDetail(action: string, target: string): unknown {
+    const r = this.db.prepare('SELECT detail FROM audit WHERE action = ? AND target = ? ORDER BY id DESC LIMIT 1').get(action, target) as { detail: string | null } | undefined;
+    return r?.detail ? JSON.parse(r.detail) : undefined;
   }
 
   cachedExplanation(repo: string, idHash: string, key: string): unknown {

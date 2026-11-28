@@ -2,6 +2,8 @@ import { createServer } from 'node:http';
 import { configFromEnv, createApp } from './app.ts';
 
 const cfg = configFromEnv();
+if (!process.env.FLAKEPRINT_SESSION_SECRET) console.warn('FLAKEPRINT_SESSION_SECRET is not set: admin sign-ins will end when the service restarts');
+if (cfg.oauthClientId && !cfg.admins.length) console.warn('FLAKEPRINT_ADMINS is empty: nobody can use /admin');
 const app = createApp(cfg);
 const port = Number(process.env.PORT ?? 8080);
 const server = createServer(app.handler);

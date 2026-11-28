@@ -295,7 +295,13 @@ Live demo (2026-11-28): https://github.com/raunaksahahere/flakeprint-demo (publi
 - stress workflow (reusable `stress.yml@v0`, 4 runs × TZ=UTC/Asia/Kolkata): Linux and macOS find 2 confirmed-flaky + 1 environment-dependent; Windows finds 2 confirmed-flaky + 0 (Node on Windows ignores IANA TZ). The first run exposed a macOS temp-dir symlink bug, fixed in v0.4.1.
 - digest: issue #2 and `badge.json` ("1 of 4").
 
+### Session 5, 2026-11-28: public backend + GitHub admin sign-in (v0.6.0)
+- API keys removed; every endpoint is public except admin. Admin is GitHub OAuth sign-in (`/admin`, `/auth/github`, signed cookie, no session table, token dropped after reading the login) limited to `FLAKEPRINT_ADMINS`, with CSRF on admin writes.
+- Hourly per-IP and total rate limits for AI/stress/tickets/sync/analyze; public stress can't change the command; ticket dedup; "AI is down" fallback without a key or on Gemini errors.
+- Backend tests: 9 (OAuth flow, admin/non-admin, CSRF, tampered cookie, stress inputs, 429, ticket dedup, AI down).
+
 Owner to do:
-1. Render: Blueprints → New → this repo; set `FLAKEPRINT_API_KEYS` (hashes), `GITHUB_TOKEN`, `GITHUB_WEBHOOK_SECRET`, optional `GEMINI_API_KEY`. See backend/README.md.
-2. Vercel for `apps/web` (see "Owner setup"), plus `FLAKEPRINT_BACKEND_URL` / `FLAKEPRINT_BACKEND_KEY`.
-3. Marketplace listing per RELEASING.md.
+1. Create a GitHub OAuth App (callback `https://<service>.onrender.com/auth/github/callback`).
+2. Render: Blueprints → New → this repo; set `GITHUB_TOKEN`, `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`, `GITHUB_WEBHOOK_SECRET`, optional `GEMINI_API_KEY` (`FLAKEPRINT_ADMINS` and `FLAKEPRINT_SESSION_SECRET` come from the blueprint). See backend/README.md.
+3. Vercel for `apps/web` (see "Owner setup"), plus `FLAKEPRINT_BACKEND_URL`.
+4. Marketplace listing per RELEASING.md.

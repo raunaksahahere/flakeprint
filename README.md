@@ -132,7 +132,7 @@ Configuration: optional `.flakeprint.yml`, every setting documented in [docs/con
 
 ## Backend (optional, Render-ready)
 
-`backend/` is a small Node service (Dockerfile + `render.yaml`) for what needs a long-running server: analysing uploaded reports, mirroring history from GitHub webhooks (signature-verified, idempotent), a REST API with org-wide analytics, **orchestrating stress runs** on GitHub's Linux/Windows/macOS runners, optional **AI explanations** of a test's evidence (Gemini 3.8 Flash; observed facts and AI hypotheses are always shown separately), Jira/Linear tickets, API-key roles and an audit log. See [backend/README.md](backend/README.md).
+`backend/` is a small Node service (Dockerfile + `render.yaml`) for what needs a long-running server: analysing uploaded reports, mirroring history from GitHub webhooks (signature-verified, idempotent), a REST API with org-wide analytics, **orchestrating stress runs** on GitHub's Linux/Windows/macOS runners, optional **AI explanations** of a test's evidence (Gemini 3.8 Flash; observed facts and AI hypotheses are always shown separately), Jira/Linear tickets and an audit log. The API is public; admins sign in with GitHub. See [backend/README.md](backend/README.md).
 
 ## How it decides
 
