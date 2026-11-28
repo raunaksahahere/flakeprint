@@ -1,0 +1,26 @@
+{
+  "name": "@flakeprint/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run test/unit",
+    "test:acceptance": "vitest run test/acceptance"
+  },
+  "dependencies": {
+    "@flakeprint/core": "workspace:*",
+    "next": "16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "server-only": "0.0.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.3",
+    "@types/react-dom": "^19.3.0"
+  },
+  "license": "Apache-2.0"
+}
