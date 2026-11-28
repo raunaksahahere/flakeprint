@@ -290,6 +290,11 @@ Done (all in `pnpm check`: core 159, action 29 unit + 8 e2e, cli 6, web 12 unit 
 - Fixed: reusable `stress.yml` downloaded a non-existent `v0` release.
 - `pnpm check`: 230 tests pass.
 
+Live demo (2026-11-28): https://github.com/raunaksahahere/flakeprint-demo (public, uses `@v0`).
+- ci run 46136232441: attempt 1 failed; after "Re-run failed jobs", attempt 2 marked "payment webhook arrives before timeout" confirmed flaky (FAIL→PASS), wrote an evidence capsule, opened issue #1, and set the commit status "0 regression(s), 1 flaky".
+- stress workflow (reusable `stress.yml@v0`, 4 runs × TZ=UTC/Asia/Kolkata): Linux and macOS find 2 confirmed-flaky + 1 environment-dependent; Windows finds 2 confirmed-flaky + 0 (Node on Windows ignores IANA TZ). The first run exposed a macOS temp-dir symlink bug, fixed in v0.4.1.
+- digest: issue #2 and `badge.json` ("1 of 4").
+
 Owner to do:
 1. Render: Blueprints → New → this repo; set `FLAKEPRINT_API_KEYS` (hashes), `GITHUB_TOKEN`, `GITHUB_WEBHOOK_SECRET`, optional `ANTHROPIC_API_KEY`. See backend/README.md.
 2. Vercel for `apps/web` (see "Owner setup"), plus `FLAKEPRINT_BACKEND_URL` / `FLAKEPRINT_BACKEND_KEY`.
