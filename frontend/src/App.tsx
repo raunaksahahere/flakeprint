@@ -206,7 +206,7 @@ export function App() {
 
   return (
     <div className="projector-shell">
-      {/* Left Navigation Rail */}
+      {/* Left Navigation Rail (Auto-shut / expand on hover) */}
       <aside className="left-rail">
         <div>
           <div className="brand-row">
@@ -218,7 +218,7 @@ export function App() {
                 <circle cx="13" cy="13" r="2" fill="#FFFFFF" />
               </svg>
             </div>
-            <span className="brand-name">Flakeprint</span>
+            <span className="brand-name rail-label">Flakeprint</span>
           </div>
 
           <nav className="rail-nav" aria-label="Primary">
@@ -226,36 +226,70 @@ export function App() {
               type="button"
               className={`rail-btn${view === 'home' ? ' active' : ''}`}
               onClick={() => setView('home')}
+              title="Home"
             >
-              <span>Home</span>
+              <span className="rail-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                  <path d="M2 7L8 2L14 7V14H10V10H6V14H2V7Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+                </svg>
+              </span>
+              <span className="rail-label">Home</span>
             </button>
             <button
               type="button"
               className={`rail-btn${view === 'project' ? ' active' : ''}`}
               onClick={() => setView('project')}
+              title="Project Overview"
             >
-              <span>Project Overview</span>
+              <span className="rail-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                  <rect x="2" y="2" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.5" />
+                  <rect x="9" y="2" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.5" />
+                  <rect x="2" y="9" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.5" />
+                  <rect x="9" y="9" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.5" />
+                </svg>
+              </span>
+              <span className="rail-label">Project Overview</span>
             </button>
             <button
               type="button"
               className="rail-btn"
               onClick={() => setView('landing')}
+              title="Landing Page"
             >
-              <span>Landing Page</span>
+              <span className="rail-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                  <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.5" />
+                  <path d="M2 8H14M8 2C9.8 4 9.8 12 8 14C6.2 12 6.2 4 8 2Z" stroke="currentColor" strokeWidth="1.3" />
+                </svg>
+              </span>
+              <span className="rail-label">Landing Page</span>
             </button>
             <button
               type="button"
               className={`rail-btn${view === 'quickstart' ? ' active' : ''}`}
               onClick={() => setView('quickstart')}
+              title="Quickstart YAML"
             >
-              <span>Quickstart YAML</span>
+              <span className="rail-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                  <path d="M5 4L2 8L5 12M11 4L14 8L11 12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </span>
+              <span className="rail-label">Quickstart YAML</span>
             </button>
             <button
               type="button"
               className={`rail-btn${view === 'inputs' ? ' active' : ''}`}
               onClick={() => setView('inputs')}
+              title="Action Inputs"
             >
-              <span>Action Inputs</span>
+              <span className="rail-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                  <path d="M3 4H13M3 8H13M3 12H9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                </svg>
+              </span>
+              <span className="rail-label">Action Inputs</span>
             </button>
           </nav>
 
@@ -290,8 +324,11 @@ export function App() {
           type="button"
           className="new-space-btn"
           onClick={() => setView('quickstart')}
+          title="Add Workflow"
+          style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', padding: '12px' }}
         >
-          + Add Workflow
+          <span>+</span>
+          <span className="rail-label">Add Workflow</span>
         </button>
       </aside>
 
