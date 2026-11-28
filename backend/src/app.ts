@@ -1,4 +1,4 @@
-import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from 'node:http';
 import { GoogleGenAI } from '@google/genai';
 import {
   DETECTOR_VERSION,
@@ -31,6 +31,18 @@ import { adminPage, statusPage } from './page.ts';
 import { DEFAULT_LIMITS, RateLimiter } from './ratelimit.ts';
 import type { Bucket, Limits } from './ratelimit.ts';
 import { createJira, createLinear } from './tickets.ts';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { createServer as createMcpServer, registerRemoteTools } from '@flakeprint/mcp';
+import type { ApiCall } from '@flakeprint/mcp';
+
+/** CORS for /mcp only: browser-based MCP clients connect cross-origin. No cookies are read there. */
+const MCP_CORS = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-methods': 'POST, GET, DELETE, OPTIONS',
+  'access-control-allow-headers': 'content-type, accept, authorization, mcp-protocol-version, mcp-session-id, last-event-id',
+  'access-control-expose-headers': 'mcp-session-id, mcp-protocol-version',
+  'access-control-max-age': '86400',
+};
 
 export interface AppConfig {
   dbPath: string;
@@ -114,6 +126,17 @@ function json(res: ServerResponse, status: number, body: unknown, headers: Recor
 }
 
 const HTML_HEADERS = { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'", 'x-frame-options': 'DENY', 'referrer-policy': 'same-origin' };
+
+/** Request body + headers for the shared REST API (an HTTP request, or an MCP tool call in-process). */
+interface ApiInput {
+  raw: () => Promise<Buffer>;
+  headers: IncomingHttpHeaders;
+}
+export interface ApiResult {
+  status: number;
+  body: unknown;
+  headers?: Record<string, string>;
+}
 
 /** Who is calling: a signed-in admin, a signed-in non-admin, or the public. */
 interface Caller {
@@ -233,9 +256,8 @@ export function createApp(cfg: AppConfig) {
     const path = url.pathname.replace(/\/+$/, '') || '/';
     const method = req.method ?? 'GET';
     const c = caller(req);
-    let m: RegExpExecArray | null;
 
-    if (method === 'GET' && path === '/healthz') return json(res, 200, { status: 'ok', detector: DETECTOR_VERSION, startedAt, ...store.stats(), ai: cfg.gemini ? 'up' : 'down', github: !!cfg.githubToken, webhooks: !!cfg.webhookSecret, adminLogin: oauthOn, public: true });
+    if (method === 'GET' && path === '/healthz') return json(res, 200, { status: 'ok', detector: DETECTOR_VERSION, startedAt, ...store.stats(), ai: cfg.gemini ? 'up' : 'down', github: !!cfg.githubToken, webhooks: !!cfg.webhookSecret, adminLogin: oauthOn, public: true, mcp: '/mcp' });
 
     if (method === 'GET' && path === '/') {
       if (!cfg.publicStatus) return json(res, 200, { service: 'flakeprint-backend', detector: DETECTOR_VERSION });
@@ -309,16 +331,75 @@ export function createApp(cfg: AppConfig) {
       return json(res, 200, { ignored: event });
     }
 
-    if (method === 'GET' && path === '/api/v1/repos') return json(res, 200, { repos: store.repos() });
+    // MCP (Streamable HTTP, stateless): any AI client can call Flakeprint's tools. Public like the
+    // REST API; the session cookie is ignored here, so MCP calls are never admin calls.
+    if (path === '/mcp') {
+      if (method === 'OPTIONS') {
+        res.writeHead(204, MCP_CORS);
+        return void res.end();
+      }
+      if (method !== 'POST') return json(res, 405, { jsonrpc: '2.0', error: { code: -32000, message: 'This MCP server is stateless: send JSON-RPC with POST' }, id: null }, { ...MCP_CORS, allow: 'POST, OPTIONS' });
+      const raw = (await readBody(req)).toString('utf8');
+      let message: unknown;
+      try {
+        message = JSON.parse(raw);
+      } catch {
+        return json(res, 400, { jsonrpc: '2.0', error: { code: -32700, message: 'Parse error' }, id: null }, MCP_CORS);
+      }
+      const mc: Caller = { admin: false, actor: 'mcp', ip: c.ip };
+      const server = createMcpServer();
+      registerRemoteTools(server, { api: mcpApi(mc) });
+      const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+      res.on('close', () => {
+        void transport.close();
+        void server.close();
+      });
+      for (const [k, v] of Object.entries(MCP_CORS)) res.setHeader(k, v);
+      await server.connect(transport);
+      await transport.handleRequest(req, res, message);
+      return;
+    }
+
+    if (path.startsWith('/api/v1/')) {
+      const r = await api(c, method, path, url.searchParams, { raw: () => readBody(req), headers: req.headers });
+      if (r) return json(res, r.status, r.body, r.headers);
+    }
+
+    throw new HttpError(404, 'not found');
+  }
+
+  /** The REST API as an in-process client for MCP tools: same checks, limits and audit as HTTP. */
+  function mcpApi(mc: Caller): ApiCall {
+    return async (method, pathAndQuery, body) => {
+      const u = new URL(pathAndQuery, 'http://local');
+      try {
+        const r = await api(mc, method, u.pathname, u.searchParams, { raw: async () => Buffer.from(body === undefined ? '' : JSON.stringify(body)), headers: {} });
+        return r ?? { status: 404, body: { error: 'not found' } };
+      } catch (e) {
+        if (e instanceof HttpError) return { status: e.status, body: { error: e.message } };
+        if (e instanceof SyntaxError) return { status: 400, body: { error: e.message } };
+        log(`mcp error ${method} ${pathAndQuery}: ${(e as Error).stack ?? e}`);
+        return { status: 500, body: { error: 'internal error' } };
+      }
+    };
+  }
+
+  /**
+   * The REST API (/api/v1/*), shared by the HTTP handler and the MCP endpoint, so both apply the
+   * same validation, rate limits, admin checks and audit log. Returns undefined for unknown routes.
+   */
+  async function api(c: Caller, method: string, path: string, search: URLSearchParams, input: ApiInput): Promise<ApiResult | undefined> {
+    let m: RegExpExecArray | null;
+    if (method === 'GET' && path === '/api/v1/repos') return { status: 200, body: { repos: store.repos() } };
 
     // Stateless analysis of uploaded reports (any supported format), optionally against mirrored history.
     if (method === 'POST' && path === '/api/v1/analyze') {
-      const body = JSON.parse((await readBody(req)).toString('utf8') || '{}') as { repo?: string; sha?: string; reports?: Array<{ name: string; content: string }>; settings?: Partial<TestSettings>; useHistory?: boolean; store?: boolean };
+      const body = JSON.parse((await input.raw()).toString('utf8') || '{}') as { repo?: string; sha?: string; reports?: Array<{ name: string; content: string }>; settings?: Partial<TestSettings>; useHistory?: boolean; store?: boolean };
       const repo = body.repo ?? 'adhoc/analysis';
       if (!REPO.test(repo)) throw new HttpError(400, 'repo must be owner/name');
       if (!Array.isArray(body.reports) || !body.reports.length) throw new HttpError(400, 'reports: [{ name, content }] required');
       // Storing uploaded results into a repository's history is admin-only: the public must not be able to rewrite it.
-      if (body.store) needAdmin(c, req.headers['x-flakeprint-csrf'] ?? '');
+      if (body.store) needAdmin(c, input.headers['x-flakeprint-csrf'] ?? '');
       limit(c, 'analyze');
       const parsed = body.reports.slice(0, 200).map((r) => parseReport(String(r.content), String(r.name)));
       const results = buildResults(parsed);
@@ -336,15 +417,15 @@ export function createApp(cfg: AppConfig) {
       const id = store.saveAnalysis(repo, sha, report.counts, report);
       if (body.store) store.putShard(repo, shard);
       audit(c, 'analyze', repo, { reports: parsed.length, tests: results.length, stored: !!body.store });
-      return json(res, 200, { id, formats: parsed.map((r) => r.format), report, flakeRisk: risk });
+      return { status: 200, body: { id, formats: parsed.map((r) => r.format), report, flakeRisk: risk } };
     }
 
     // Explain facts computed by a client that already holds the history (the dashboard).
     if (method === 'POST' && path === '/api/v1/explain') {
-      const b = JSON.parse((await readBody(req)).toString('utf8') || '{}') as { repo?: string; facts?: ReturnType<typeof evidenceFacts> };
+      const b = JSON.parse((await input.raw()).toString('utf8') || '{}') as { repo?: string; facts?: ReturnType<typeof evidenceFacts> };
       if (!b.repo || !REPO.test(b.repo) || !b.facts?.test?.id) throw new HttpError(400, 'repo and facts required');
       if (JSON.stringify(b.facts).length > 200_000) throw new HttpError(413, 'facts too large');
-      return json(res, 200, await explainFacts(c, b.repo, evidenceKey(b.facts).slice(0, 16), b.facts, 'client-facts'));
+      return { status: 200, body: await explainFacts(c, b.repo, evidenceKey(b.facts).slice(0, 16), b.facts, 'client-facts') };
     }
 
     if ((m = /^\/api\/v1\/repos\/([^/]+\/[^/]+)\/(ingest|sync|overview|tests|analytics|stress)$/.exec(path))) {
@@ -353,9 +434,9 @@ export function createApp(cfg: AppConfig) {
       const what = m[2]!;
       if (method === 'POST' && what === 'ingest') {
         // Writing history directly is admin-only (CI uses the data branch + webhook/sync instead).
-        needAdmin(c, req.headers['x-flakeprint-csrf'] ?? '');
+        needAdmin(c, input.headers['x-flakeprint-csrf'] ?? '');
         // Body: newline-separated base64 of .ndjson.gz shards (as written to the data branch).
-        const lines = (await readBody(req)).toString('utf8').split(/\s+/).filter(Boolean);
+        const lines = (await input.raw()).toString('utf8').split(/\s+/).filter(Boolean);
         let added = 0;
         const errors: string[] = [];
         for (const l of lines.slice(0, 1000)) {
@@ -368,7 +449,7 @@ export function createApp(cfg: AppConfig) {
           }
         }
         audit(c, 'ingest', repo, { added, errors: errors.length });
-        return json(res, errors.length && !added ? 400 : 200, { added, duplicates: lines.length - added - errors.length, errors: errors.slice(0, 10) });
+        return { status: errors.length && !added ? 400 : 200, body: { added, duplicates: lines.length - added - errors.length, errors: errors.slice(0, 10) } };
       }
       if (method === 'POST' && what === 'sync') {
         if (!cfg.githubToken) throw new HttpError(503, 'GITHUB_TOKEN is not configured');
@@ -376,11 +457,11 @@ export function createApp(cfg: AppConfig) {
         const job = store.enqueue('sync', repo, { reason: 'api' });
         audit(c, 'sync', repo);
         void work();
-        return json(res, 202, { job });
+        return { status: 202, body: { job } };
       }
       if (method === 'POST' && what === 'stress') {
         if (!cfg.githubToken) throw new HttpError(503, 'GITHUB_TOKEN is not configured');
-        const b = JSON.parse((await readBody(req)).toString('utf8') || '{}') as Record<string, unknown>;
+        const b = JSON.parse((await input.raw()).toString('utf8') || '{}') as Record<string, unknown>;
         const target = cfg.stressRepo ?? repo;
         const ref = String(b.ref ?? 'main');
         if (!/^[A-Za-z0-9._/-]{1,100}$/.test(ref) || ref.includes('..')) throw new HttpError(400, 'bad ref');
@@ -390,25 +471,25 @@ export function createApp(cfg: AppConfig) {
         // Public callers get the command, directory and report glob configured in the workflow.
         const custom = ['command', 'working-directory', 'results'].filter((k) => b[k] !== undefined);
         if (custom.length) {
-          needAdmin(c, req.headers['x-flakeprint-csrf'] ?? '');
+          needAdmin(c, input.headers['x-flakeprint-csrf'] ?? '');
           for (const k of custom) inputs[k] = String(b[k]).slice(0, 500);
         }
         limit(c, 'stress');
         const job = store.enqueue('stress', repo, { repo: target, ref, inputs });
         audit(c, 'stress', repo, { target, ref, inputs });
         void work();
-        return json(res, 202, { job, note: `dispatches ${cfg.stressWorkflow} on ${target}; poll /api/v1/jobs/${job}` });
+        return { status: 202, body: { job, note: `dispatches ${cfg.stressWorkflow} on ${target}; poll /api/v1/jobs/${job}` } };
       }
       if (method !== 'GET') throw new HttpError(405, 'method not allowed');
       const h = history(repo);
-      if (what === 'overview') return json(res, 200, { repo, overview: repoOverview(h.shards, h.stats), flakeRisk: predictFlakeRisk(h.stats), debt: flakeDebt(h.stats, (s) => h.health.get(s.idHash) ?? 'healthy') });
+      if (what === 'overview') return { status: 200, body: { repo, overview: repoOverview(h.shards, h.stats), flakeRisk: predictFlakeRisk(h.stats), debt: flakeDebt(h.stats, (s) => h.health.get(s.idHash) ?? 'healthy') } };
       if (what === 'tests') {
-        const state = url.searchParams.get('state');
-        return json(res, 200, { repo, tests: h.stats.map((s) => statsRow(s, h.health.get(s.idHash))).filter((r) => !state || r.health === state) });
+        const state = search.get('state');
+        return { status: 200, body: { repo, tests: h.stats.map((s) => statsRow(s, h.health.get(s.idHash))).filter((r) => !state || r.health === state) } };
       }
       if (what === 'analytics') {
-        const period = (['day', 'week', 'month'] as const).find((x) => x === url.searchParams.get('period')) ?? 'week';
-        return json(res, 200, { repo, period, series: periodSeries(h.shards, period), branches: compareBy(h.shards, 'branch'), environments: compareBy(h.shards, 'os'), settings: compareBy(h.shards, 'settings') });
+        const period = (['day', 'week', 'month'] as const).find((x) => x === search.get('period')) ?? 'week';
+        return { status: 200, body: { repo, period, series: periodSeries(h.shards, period), branches: compareBy(h.shards, 'branch'), environments: compareBy(h.shards, 'os'), settings: compareBy(h.shards, 'settings') } };
       }
     }
 
@@ -420,21 +501,21 @@ export function createApp(cfg: AppConfig) {
       const s = h.stats.find((x) => x.idHash === m![2]);
       if (!s) throw new HttpError(404, 'test not found');
       const health = h.health.get(s.idHash) ?? 'healthy';
-      if (!sub && method === 'GET') return json(res, 200, { repo, test: statsRow(s, health), advice: recommend(s, health), timeline: s.timeline.slice(-100) });
-      if (sub === '/explain' && method === 'POST') return json(res, 200, await explainFacts(c, repo, s.idHash, evidenceFacts(s, health), 'history'));
+      if (!sub && method === 'GET') return { status: 200, body: { repo, test: statsRow(s, health), advice: recommend(s, health), timeline: s.timeline.slice(-100) } };
+      if (sub === '/explain' && method === 'POST') return { status: 200, body: await explainFacts(c, repo, s.idHash, evidenceFacts(s, health), 'history') };
       if (sub === '/ticket' && method === 'POST') {
-        const b = JSON.parse((await readBody(req)).toString('utf8') || '{}') as { provider?: string };
+        const b = JSON.parse((await input.raw()).toString('utf8') || '{}') as { provider?: string };
         const fn = b.provider === 'linear' ? createLinear : b.provider === 'jira' ? createJira : undefined;
         if (!fn) throw new HttpError(400, 'provider must be jira or linear');
         // One ticket per test and provider: a repeat returns the existing one instead of a duplicate.
         const target = `${repo.toLowerCase()}#${s.idHash}#${b.provider}`;
         const existing = store.lastAuditDetail('ticket', target);
-        if (existing) return json(res, 200, { ...(existing as object), existing: true });
+        if (existing) return { status: 200, body: { ...(existing as object), existing: true } };
         limit(c, 'ticket');
         try {
           const t = await fn(cfg.env, s, repo, fetchImpl);
           audit(c, 'ticket', target, t);
-          return json(res, 201, t);
+          return { status: 201, body: t };
         } catch (e) {
           throw new HttpError(/not configured/.test((e as Error).message) ? 503 : 502, (e as Error).message);
         }
@@ -451,29 +532,29 @@ export function createApp(cfg: AppConfig) {
         return { repo: r.repo, tracked: o.tracked, flaky: o.flaky, broken: o.broken, critical: o.critical, ciMinutesLost: o.ciMinutesLost, lastRecordedAt: o.lastRecordedAt ?? null };
       });
       const sum = (k: 'tracked' | 'flaky' | 'broken' | 'critical' | 'ciMinutesLost') => Math.round(rows.reduce((t, r) => t + r[k], 0) * 100) / 100;
-      return json(res, 200, { org, totals: { repos: rows.length, tracked: sum('tracked'), flaky: sum('flaky'), broken: sum('broken'), critical: sum('critical'), ciMinutesLost: sum('ciMinutesLost') }, repos: rows.sort((a, b) => b.flaky - a.flaky) });
+      return { status: 200, body: { org, totals: { repos: rows.length, tracked: sum('tracked'), flaky: sum('flaky'), broken: sum('broken'), critical: sum('critical'), ciMinutesLost: sum('ciMinutesLost') }, repos: rows.sort((a, b) => b.flaky - a.flaky) } };
     }
 
     if ((m = /^\/api\/v1\/jobs\/(\d+)$/.exec(path)) && method === 'GET') {
       const job = store.job(Number(m[1]));
       if (!job) throw new HttpError(404, 'job not found');
       const run = job.kind === 'stress' && (job.result as { runId?: number } | undefined)?.runId ? await gh.run(String(job.payload.repo), (job.result as { runId: number }).runId) : undefined;
-      return json(res, 200, { job, ...(run?.status === 200 ? { run: run.body } : {}) });
+      return { status: 200, body: { job, ...(run?.status === 200 ? { run: run.body } : {}) } };
     }
 
     if (method === 'GET' && path === '/api/v1/audit') {
       needAdmin(c);
-      return json(res, 200, { audit: store.auditLog(Number(url.searchParams.get('limit') ?? 100)) });
+      return { status: 200, body: { audit: store.auditLog(Number(search.get('limit') ?? 100)) } };
     }
     if (method === 'POST' && path === '/api/v1/admin/prune') {
-      needAdmin(c, req.headers['x-flakeprint-csrf'] ?? '');
+      needAdmin(c, input.headers['x-flakeprint-csrf'] ?? '');
       const job = store.enqueue('prune', undefined, { days: cfg.retentionDays });
       audit(c, 'prune', undefined, { days: cfg.retentionDays });
       void work();
-      return json(res, 202, { job });
+      return { status: 202, body: { job } };
     }
 
-    throw new HttpError(404, 'not found');
+    return undefined;
   }
 
   const handler = (req: IncomingMessage, res: ServerResponse) => {

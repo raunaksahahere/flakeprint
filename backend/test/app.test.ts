@@ -278,3 +278,78 @@ describe('AI is optional', () => {
     expect(l.take('ai', 'c')).toMatchObject({ ok: false, scope: 'everyone' });
   });
 });
+
+describe('MCP endpoint (/mcp)', () => {
+  async function mcp() {
+    const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+    const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+    const client = new Client({ name: 'test-client', version: '1.0.0' });
+    await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`)));
+    return client;
+  }
+  const text = (r: any) => r.content.map((c: any) => c.text).join('\n') as string;
+
+  it('lists tools and prompts, with instructions', async () => {
+    const client = await mcp();
+    const tools = (await client.listTools()).tools.map((t) => t.name);
+    expect(tools).toEqual(expect.arrayContaining(['list_repos', 'analyze_reports', 'repo_overview', 'list_tests', 'get_test', 'explain_test', 'repo_report', 'repo_analytics', 'org_overview', 'sync_repo', 'start_stress_run', 'get_job', 'create_ticket']));
+    expect(tools).not.toContain('run_tests'); // local-only
+    expect((await client.listPrompts()).prompts.map((p) => p.name)).toEqual(expect.arrayContaining(['flaky_test_report', 'explain_flaky_test']));
+    expect(client.getInstructions()).toMatch(/Facts first/);
+    await client.close();
+  });
+
+  it('reads history, resolves tests by name, explains with facts + AI, writes a report', async () => {
+    const client = await mcp();
+    const flaky = await client.callTool({ name: 'list_tests', arguments: { repo: 'acme/shop', health: 'flaky' } });
+    expect(text(flaky)).toMatch(/webhook/);
+    const get = await client.callTool({ name: 'get_test', arguments: { repo: 'acme/shop', test: 'webhook' } });
+    expect(get.isError).toBeFalsy();
+    expect((get.structuredContent as any).advice.recommendation).toBeTruthy();
+    const ex = await client.callTool({ name: 'explain_test', arguments: { repo: 'acme/shop', test: 'WEBHOOK' } });
+    expect(text(ex)).toMatch(/## Observed facts/);
+    expect(text(ex)).toMatch(/## AI hypotheses .*not a diagnosis/);
+    expect((ex.structuredContent as any).facts.test.name).toMatch(/webhook/);
+    const rep = await client.callTool({ name: 'repo_report', arguments: { repo: 'acme/shop' } });
+    expect(text(rep)).toMatch(/# Flakeprint reliability report — acme\/shop/);
+    expect(text(rep)).toMatch(/## Flaky tests \(1\)/);
+    expect(text(rep)).toMatch(/Recommended next steps/);
+    // ambiguous / unknown names come back as tool errors the model can act on
+    const amb = await client.callTool({ name: 'get_test', arguments: { repo: 'acme/shop', test: 'cart' } });
+    expect(amb.isError).toBe(true);
+    expect(text(amb)).toMatch(/matches 2 tests/);
+    const none = await client.callTool({ name: 'get_test', arguments: { repo: 'nobody/empty', test: 'x' } });
+    expect(text(none)).toMatch(/No recorded history.*sync_repo/);
+    await client.close();
+  });
+
+  it('analyzes reports, and runs actions through the same public rules as REST', async () => {
+    const client = await mcp();
+    const xml = (f: boolean) => `<testsuite name="s"><testcase classname="pay" name="retries" file="p.js">${f ? '<failure message="timeout"/>' : ''}</testcase></testsuite>`;
+    const an = await client.callTool({ name: 'analyze_reports', arguments: { reports: [{ name: 'a1/junit.xml', content: xml(true) }] } });
+    expect(an.isError).toBeFalsy();
+    expect(text(an)).toMatch(/1 tests\*\* analysed \(junit\)/);
+    // tickets dedupe: the earlier REST test already created FP-7 for this test
+    const t = await client.callTool({ name: 'create_ticket', arguments: { repo: 'acme/shop', test: 'webhook', provider: 'jira' } });
+    expect(text(t)).toMatch(/Existing jira ticket/);
+    // public stress limit (3/IP in this config) was used up by the REST test → 429 as a tool error
+    const s = await client.callTool({ name: 'start_stress_run', arguments: { repo: 'acme/shop', runs: 2 } });
+    expect(s.isError).toBe(true);
+    expect(text(s)).toMatch(/stress limit reached.*HTTP 429/);
+    // input validation happens before any REST call
+    const bad = await client.callTool({ name: 'repo_overview', arguments: { repo: 'not a repo' } });
+    expect(bad.isError).toBe(true);
+    await client.close();
+  });
+
+  it('is stateless JSON over POST with CORS; GET is 405; cookies never make MCP an admin', async () => {
+    const pre = await fetch(`${base}/mcp`, { method: 'OPTIONS' });
+    expect(pre.status).toBe(204);
+    expect(pre.headers.get('access-control-allow-origin')).toBe('*');
+    expect((await fetch(`${base}/mcp`)).status).toBe(405);
+    const audit = await call('GET', '/api/v1/audit', ADMIN);
+    const mcpRows = audit.json.audit.filter((a: any) => a.actor === 'mcp');
+    expect(mcpRows.length).toBeGreaterThan(0);
+    expect(mcpRows.every((a: any) => a.role === 'public')).toBe(true);
+  });
+});

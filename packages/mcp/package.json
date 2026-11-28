@@ -1,0 +1,20 @@
+{
+  "name": "@flakeprint/mcp",
+  "version": "0.8.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "build": "echo 'mcp is consumed from source and bundled into the backend and the CLI'"
+  },
+  "dependencies": {
+    "@flakeprint/core": "workspace:*",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "zod": "4.6.7"
+  },
+  "license": "Apache-2.0"
+}

@@ -14,6 +14,7 @@ dashboard work without it; the backend adds what needs a long-running service:
 | Optional AI explanation of a test's evidence (Gemini 3.8 Flash by default) — facts and AI hypotheses kept separate | `POST …/tests/{idHash}/explain`, `POST /api/v1/explain` |
 | Create a Jira or Linear issue for a flaky test | `POST …/tests/{idHash}/ticket` `{ "provider": "jira" \| "linear" }` |
 | Admin: sign in with GitHub, audit log, retention | `GET /admin`, `GET /api/v1/audit`, `POST /api/v1/admin/prune` |
+| MCP server for AI assistants (Streamable HTTP, stateless; same rules as the REST API) — see [docs/mcp.md](../docs/mcp.md) | `POST /mcp` |
 | Status page and health | `GET /`, `GET /healthz` |
 
 Why not run the test containers on Render itself? A Render service is one container and cannot start

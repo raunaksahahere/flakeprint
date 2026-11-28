@@ -1,0 +1,52 @@
+{
+  "$schema": "https://raw.githubusercontent.com/modelcontextprotocol/mcpb/main/dist/mcpb-manifest-v0.3.schema.json",
+  "manifest_version": "0.3",
+  "name": "flakeprint",
+  "display_name": "Flakeprint",
+  "version": "0.0.0",
+  "description": "Flaky-test evidence for AI assistants: analyze reports, explain flaky tests, write reliability reports, run stress tests.",
+  "long_description": "Flakeprint finds flaky tests by comparing attempts of the same commit and settings, and ties every finding to evidence (run, attempt and job links, error fingerprints). This bundle runs `flakeprint mcp` on your machine: it analyzes the test reports and history in your project, writes reliability reports, and can run your tests in stress or retry mode. With a backend URL it also reads mirrored GitHub history, explains flaky tests (facts plus optional AI hypotheses), starts stress runs on GitHub Actions and opens Jira/Linear tickets.",
+  "author": { "name": "raunaksahahere", "url": "https://github.com/raunaksahahere" },
+  "repository": { "type": "git", "url": "https://github.com/raunaksahahere/flakeprint" },
+  "homepage": "https://github.com/raunaksahahere/flakeprint",
+  "documentation": "https://github.com/raunaksahahere/flakeprint/blob/main/docs/mcp.md",
+  "support": "https://github.com/raunaksahahere/flakeprint/issues",
+  "license": "Apache-2.0",
+  "keywords": ["flaky-tests", "testing", "ci", "github-actions", "junit"],
+  "server": {
+    "type": "node",
+    "entry_point": "server/flakeprint.mjs",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/server/flakeprint.mjs", "mcp", "--cwd", "${user_config.project_dir}"],
+      "env": {
+        "FLAKEPRINT_BACKEND_URL": "${user_config.backend_url}",
+        "FLAKEPRINT_MCP_NO_RUN": "${user_config.disable_run}",
+        "FLAKEPRINT_TOKEN": "${user_config.github_token}"
+      }
+    }
+  },
+  "user_config": {
+    "project_dir": { "type": "directory", "title": "Project folder", "description": "The repository whose test reports and history Flakeprint works on.", "required": true },
+    "backend_url": { "type": "string", "title": "Flakeprint backend URL (optional)", "description": "e.g. https://<your-service>.onrender.com — adds hosted history, explanations, stress runs and tickets.", "required": false, "default": "" },
+    "disable_run": { "type": "boolean", "title": "Disable running tests", "description": "When on, the run_tests tool is not offered.", "required": false, "default": false },
+    "github_token": { "type": "string", "title": "GitHub token (optional)", "description": "Contents: read, to compare against the flakeprint-data branch.", "required": false, "sensitive": true, "default": "" }
+  },
+  "tools": [
+    { "name": "analyze_local_reports", "description": "Classify local test reports against history" },
+    { "name": "local_report", "description": "Reliability report from local history (Markdown, JSON, PDF)" },
+    { "name": "run_tests", "description": "Run tests in stress or retry mode and collect evidence" },
+    { "name": "doctor", "description": "Check the local Flakeprint setup" },
+    { "name": "setup_workflow", "description": "GitHub Actions step to add Flakeprint" },
+    { "name": "propose_quarantine", "description": "Quarantine entries to review" },
+    { "name": "explain_test", "description": "Evidence plus optional AI hypotheses for one test (backend)" },
+    { "name": "repo_report", "description": "Reliability report for a GitHub repository (backend)" },
+    { "name": "start_stress_run", "description": "Stress run on GitHub Actions (backend)" }
+  ],
+  "tools_generated": true,
+  "prompts": [
+    { "name": "flaky_test_report", "description": "Write a reliability report", "arguments": ["repo"], "text": "Write a flaky-test reliability report for ${arguments.repo}." },
+    { "name": "explain_flaky_test", "description": "Explain one flaky test", "arguments": ["repo", "test"], "text": "Explain the flaky test ${arguments.test} in ${arguments.repo}." }
+  ],
+  "compatibility": { "platforms": ["darwin", "linux", "win32"], "runtimes": { "node": ">=22.0.0" } }
+}

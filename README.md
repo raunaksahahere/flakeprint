@@ -134,6 +134,15 @@ Configuration: optional `.flakeprint.yml`, every setting documented in [docs/con
 
 `backend/` is a small Node service (Dockerfile + `render.yaml`) for what needs a long-running server: analysing uploaded reports, mirroring history from GitHub webhooks (signature-verified, idempotent), a REST API with org-wide analytics, **orchestrating stress runs** on GitHub's Linux/Windows/macOS runners, optional **AI explanations** of a test's evidence (Gemini 3.8 Flash; observed facts and AI hypotheses are always shown separately), Jira/Linear tickets and an audit log. The API is public; admins sign in with GitHub. See [backend/README.md](backend/README.md).
 
+## AI assistants (MCP)
+
+Any AI model can call Flakeprint as an [MCP](https://modelcontextprotocol.io) server to analyse reports, explain a flaky test (facts first, AI hypotheses separate), write a reliability report, or run the process: stress runs, retries, tickets.
+
+- **Hosted:** `https://<your-service>.onrender.com/mcp` (Streamable HTTP, public like the API). In Claude Code: `claude mcp add --transport http flakeprint https://<your-service>.onrender.com/mcp`.
+- **Local:** `node flakeprint.mjs mcp` (stdio) works on your project folder and can run your tests; or install `flakeprint-mcp.mcpb` from the release in Claude Desktop.
+
+Tools, client setup and safety notes: [docs/mcp.md](docs/mcp.md).
+
 ## How it decides
 
 Flakeprint only compares executions of the **same test** on the **same commit** with the **same test settings**. Test settings are the workflow file, job, matrix values, runner OS and architecture, plus the optional `settings` input.

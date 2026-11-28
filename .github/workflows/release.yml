@@ -35,9 +35,14 @@ jobs:
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          FLAKEPRINT_MCP_URL: ${{ vars.FLAKEPRINT_MCP_URL }}
         run: |
-          pnpm --filter @flakeprint/cli run build
-          gh release create "$GITHUB_REF_NAME" --title "Flakeprint $GITHUB_REF_NAME" --notes-file notes.md --verify-tag packages/cli/dist/flakeprint.mjs
+          pnpm --filter @flakeprint/cli run pack:mcpb
+          # server.json for the MCP Registry: the mcpb package below, plus the hosted /mcp when the
+          # repository variable FLAKEPRINT_MCP_URL is set. Publish it with `mcp-publisher publish`.
+          node scripts/mcp-server-json.mjs --sha "$(cut -d' ' -f1 packages/cli/dist/flakeprint-mcp.mcpb.sha256)" --out server.json
+          gh release create "$GITHUB_REF_NAME" --title "Flakeprint $GITHUB_REF_NAME" --notes-file notes.md --verify-tag \
+            packages/cli/dist/flakeprint.mjs packages/cli/dist/flakeprint-mcp.mcpb packages/cli/dist/flakeprint-mcp.mcpb.sha256 server.json
       - name: Move major tag
         run: |
           major="${GITHUB_REF_NAME%%.*}"

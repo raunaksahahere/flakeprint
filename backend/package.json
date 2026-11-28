@@ -1,6 +1,6 @@
 {
   "name": "@flakeprint/backend",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -11,7 +11,9 @@
   },
   "dependencies": {
     "@flakeprint/core": "workspace:*",
-    "@google/genai": "3.6.1"
+    "@google/genai": "3.6.1",
+    "@flakeprint/mcp": "workspace:*",
+    "@modelcontextprotocol/sdk": "1.32.2"
   },
   "license": "Apache-2.0"
 }

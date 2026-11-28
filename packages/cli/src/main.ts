@@ -4,6 +4,7 @@ import { DETECTOR_VERSION, encodeShard, renderPrComment, shardPath } from '@flak
 import { analyzeCmd, configCmd, doctor, init, quarantine, record, report, retry, uninstall } from './commands.ts';
 import { UsageError, err, out, table, writeLocalShard } from './common.ts';
 import { environmentDependent, stress, stressMatrix } from './stress.ts';
+import { serveMcp } from './mcp.ts';
 
 const HELP = `flakeprint — flaky-test evidence from your test reports (${DETECTOR_VERSION})
 
@@ -20,6 +21,7 @@ Usage: flakeprint <command> [options]
   init                     Print the workflow step for this repository
   config [--docs]          Show the effective .flakeprint.yml (or its documentation)
   uninstall --yes          Delete the flakeprint-data branch from the remote
+  mcp                      MCP server over stdio for AI clients (--backend URL or FLAKEPRINT_BACKEND_URL, --no-run, --cwd DIR)
 
 History options: --history DIR (default .flakeprint/history) | --remote URL / --from-branch [--branch flakeprint-data]
 Token for remote history: FLAKEPRINT_TOKEN or GITHUB_TOKEN. Reports: JUnit XML, CTRF, go test -json, TRX, NUnit, xUnit, TestNG, Cucumber, Robot, Mocha JSON.`;
@@ -31,7 +33,7 @@ const OPTIONS = {
   fingerprint: { type: 'string' }, issue: { type: 'string' }, write: { type: 'boolean' }, framework: { type: 'string' }, rerun: { type: 'string' }, 'max-retries': { type: 'string' }, budget: { type: 'string' },
   'no-retry': { type: 'boolean' }, out: { type: 'string' }, offline: { type: 'boolean' }, yes: { type: 'boolean' }, docs: { type: 'boolean' }, 'fail-on': { type: 'string' },
   runs: { type: 'string' }, image: { type: 'string', multiple: true }, env: { type: 'string', multiple: true }, cpus: { type: 'string', multiple: true }, memory: { type: 'string' },
-  runtime: { type: 'string' }, parallel: { type: 'string' }, record: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' },
+  runtime: { type: 'string' }, parallel: { type: 'string' }, record: { type: 'boolean' }, backend: { type: 'string' }, 'no-run': { type: 'boolean' }, cwd: { type: 'string' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' },
 } as const;
 
 export async function main(argv: string[]): Promise<number> {
@@ -63,6 +65,11 @@ export async function main(argv: string[]): Promise<number> {
       return configCmd(f);
     case 'uninstall':
       return uninstall(f);
+    case 'mcp': {
+      const backend = f.backend ?? process.env.FLAKEPRINT_BACKEND_URL;
+      if (backend && !/^https?:\/\//.test(backend)) throw new UsageError('--backend must be an http(s) URL');
+      return serveMcp({ cwd: f.cwd ?? process.cwd(), allowRun: !(f['no-run'] || process.env.FLAKEPRINT_MCP_NO_RUN === 'true'), ...(backend ? { backend } : {}) });
+    }
     case 'stress': {
       if (!tail.length) throw new UsageError('usage: flakeprint stress [--runs 5] [--image node:22-alpine …] [--env TZ=UTC …] [--cpus 1 …] [--runtime docker|local] [--parallel 2] [--results glob] [--record] -- <test command>');
       const runtime = (f.runtime ?? (f.image?.length ? 'docker' : 'local')) as 'docker' | 'local';

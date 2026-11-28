@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.8.0] - 2026-11-28
+
+### Added
+- **MCP server**, so AI assistants can call Flakeprint directly. Tool definitions are shared (`packages/mcp`) by two transports:
+  - **Hosted:** `POST /mcp` on the backend (Streamable HTTP, stateless JSON, CORS). Public like the REST API: it goes through the same handlers, so validation, rate limits and the audit log (actor `mcp`) are the same. Cookies are ignored, so MCP calls are never admin calls.
+  - **Local:** `flakeprint mcp` (stdio), with `--cwd`, `--backend URL` / `FLAKEPRINT_BACKEND_URL` and `--no-run`.
+- Hosted tools: `list_repos`, `analyze_reports`, `repo_overview`, `list_tests`, `get_test`, `explain_test` (observed facts plus optional Gemini hypotheses in a separate section; "AI is down" still returns the facts), `repo_report` (Markdown/JSON reliability report), `repo_analytics`, `org_overview`, `sync_repo`, `start_stress_run`, `get_job`, `create_ticket`. Prompts: `flaky_test_report`, `explain_flaky_test`. Tests can be named by idHash or by part of their name.
+- Local tools: `analyze_local_reports`, `local_report` (Markdown/JSON/PDF), `run_tests` (stress or retry on your machine), `doctor`, `setup_workflow`, `propose_quarantine`.
+- `flakeprint-mcp.mcpb` (MCP Bundle for Claude Desktop), its SHA-256 and a `server.json` for the official MCP Registry (`io.github.raunaksahahere/flakeprint`) are attached to each release. `docs/mcp.md` has client setup for Claude, Cursor, VS Code and ChatGPT.
+
 ## [0.7.0] - 2026-11-28
 
 ### Added

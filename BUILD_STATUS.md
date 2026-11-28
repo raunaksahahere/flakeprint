@@ -11,7 +11,7 @@ Rules for every session:
 - Ask before publishing to new places or enabling paid services.
 - Hosting (Vercel) is deferred: the owner will do it later.
 
-**Overall: M1–M15 ✅ (owner-only items open: Render + Vercel deploys, GitHub OAuth App, Marketplace listing) — latest release v0.7.0.**
+**Overall: M1–M16 ✅ (owner-only items open: Render + Vercel deploys, GitHub OAuth App, Marketplace listing, MCP Registry publish) — latest release v0.8.0.**
 
 ## Milestone checklist
 
@@ -177,6 +177,14 @@ Written on 2026-11-28, after v0.1.0. Milestones are in dependency order. Each se
 - [x] Merge-queue integration and predictive analysis.
 - [x] Webhook ingestion, if added, with signature validation and idempotent duplicate deliveries.
 
+### M16: MCP server for AI assistants (owner request, 2026-11-28)
+- [x] Shared tool definitions in `packages/mcp` (`@modelcontextprotocol/sdk` 1.32.2, zod 4.6.7).
+- [x] Hosted: `POST /mcp` on the backend (Streamable HTTP, stateless, CORS). It calls the REST handlers in-process (`api()` in `backend/src/app.ts`), so rate limits, validation and audit are the same; never admin.
+- [x] Local: `flakeprint mcp` (stdio; `--cwd`, `--backend`, `--no-run`). Local tools run the CLI as a child process so stdout stays clean JSON-RPC.
+- [x] Tools: analyze, overview, list/get tests, explain (facts + optional Gemini), repo report, analytics, org, sync, stress, job, ticket; local analyze/report/run_tests/doctor/setup/quarantine. Prompts for report and explanation.
+- [x] `flakeprint-mcp.mcpb` (validated with `@anthropic-ai/mcpb` 2.1.2, reproducible SHA-256) and registry `server.json` (validated against the 2025-12-11 schema) attached by `release.yml`.
+- [ ] **(owner)** Publish to the MCP Registry: `gh release download v0.8.0 -p server.json`, `mcp-publisher login github`, `mcp-publisher publish`. Set the repo variable `FLAKEPRINT_MCP_URL` first to include the hosted URL (or regenerate with `scripts/mcp-server-json.mjs`).
+
 ### Positioning (§17; no code)
 - [ ] Before launch, verify claims about competitors and about native GitHub flaky-test support. Measure time saved before advertising it.
 - [ ] A "what we learned simulating flakiness" write-up, published after the M7 simulation study.
@@ -305,3 +313,10 @@ Owner to do:
 2. Render: Blueprints → New → this repo; set `GITHUB_TOKEN`, `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`, `GITHUB_WEBHOOK_SECRET`, optional `GEMINI_API_KEY` (`FLAKEPRINT_ADMINS` and `FLAKEPRINT_SESSION_SECRET` come from the blueprint). See backend/README.md.
 3. Vercel for `apps/web` (see "Owner setup"), plus `FLAKEPRINT_BACKEND_URL`.
 4. Marketplace listing per RELEASING.md.
+
+### Session 6, 2026-11-28: MCP server (v0.8.0)
+- Owner decisions: both transports; tools may analyze reports, start stress runs, create tickets and run tests locally; explanations = facts + optional Gemini; release + MCP Registry.
+- New `packages/mcp`; backend `/mcp` (REST routes extracted into `api()`); CLI `flakeprint mcp`; `.mcpb` bundle; `scripts/mcp-server-json.mjs`; `docs/mcp.md`.
+- Tests: mcp 4 (in-memory client), backend +4 (real Streamable HTTP client: tools/prompts, name resolution, explain facts+AI, report, 429 and ticket dedup through MCP, CORS/405, audit role public), cli +3 (stdio client against the built CLI: local-only vs --backend vs --no-run, analyze/report/setup, stress finds 2 flaky + 1 env-dependent).
+- Docker image built; `initialize`, `tools/list`, `tools/call` over HTTP checked with curl.
+- Not done here: running `mcp-publisher` (needs the owner's GitHub device login; downloading the binary was not allowed in this session).

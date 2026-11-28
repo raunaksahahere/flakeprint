@@ -1,7 +1,7 @@
 # Releasing Flakeprint
 
 1. Update `CHANGELOG.md` with a `## [X.Y.Z] - YYYY-MM-DD` section.
-2. Set `"version": "X.Y.Z"` in the root `package.json`, and in `packages/*/package.json` and `apps/web/package.json`.
+2. Set `"version": "X.Y.Z"` in the root `package.json`, `packages/*/package.json`, `apps/web/package.json` and `backend/package.json`; also `DETECTOR_VERSION` in `packages/core/src/record.ts` and `SERVER_VERSION` in `packages/mcp/src/index.ts`.
 3. Run `pnpm install && pnpm check`. The bundled `packages/action/dist/index.js` must be rebuilt and committed.
 4. Commit, then tag and push:
    ```bash
