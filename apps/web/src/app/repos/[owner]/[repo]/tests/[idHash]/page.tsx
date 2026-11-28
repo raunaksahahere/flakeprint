@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import type { RateBucket } from '@flakeprint/core';
 import { Panel, Table } from '@/components/ui';
+import { ProposeFix } from '@/features/actions/sections';
 import { CopyButton } from '@/features/history/CopyButton';
 import { RepoNav } from '@/features/history/RepoNav';
 import { Sparkline, Timeline } from '@/features/history/charts';
@@ -116,6 +117,12 @@ export default async function TestPage({ params }: { params: Promise<{ owner: st
       </Table>
 
       <Insights h={h} stats={s} owners={own} base={base} />
+      {health === 'flaky' ? (
+        <>
+          <h2>Propose a fix</h2>
+          <ProposeFix gh={gh} owner={owner} repo={repo} idHash={s.idHash} name={s.name} file={s.file ?? ''} />
+        </>
+      ) : null}
 
       <h2>Run timeline</h2>
       <p>

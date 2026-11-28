@@ -31,7 +31,7 @@ Rules for every session:
 - [x] Deterministic demo: a flaky test that fails only on attempt 1, an always-broken control and an always-passing test.
 
 ### M3: GitHub login and repository picker (`apps/web`, Next.js 16.4) ✅
-- [x] Read-only GitHub App user-to-server OAuth:
+- [x] GitHub App user-to-server OAuth (see Owner setup for the write permissions that repo actions use):
   - `state` (constant-time compare, 10-minute TTL) and PKCE S256;
   - `next` paths restricted to same-origin, so no open redirects;
   - session in an AES-256-GCM sealed, httpOnly, SameSite=Lax cookie, with the key derived by HKDF from `SESSION_SECRET`;
@@ -78,7 +78,7 @@ Written on 2026-11-28, after v0.1.0. Milestones are in dependency order. Each se
 - **§1 Core detection:** stable IDs, same-commit comparison, the four flip patterns, flaky vs broken, first failure = new failure, parallel-safe idempotent writes, retries labelled separately from independent runs, missing tests, changed fingerprints. ✅
 - **§3 Root cause:** fingerprints, SimHash clustering, secret redaction. ✅
 - **§4 PR integration:** run, attempt and job links on every finding, job summary, annotations for confirmed flakes. 🟡
-- **§10 Security:** minimal token permissions, fork PRs read-only, redaction, encrypted sessions, read-only GitHub App. 🟡
+- **§10 Security:** minimal token permissions, fork PRs read-only, redaction, encrypted sessions, a GitHub App that writes only on an explicit action by a user with write access. 🟡
 - **§11 Developer experience:** 5-line YAML setup, dry-run, deterministic demo. 🟡
 - **§18 Phase 1 MVP:** done except evidence-based PR comments and the hosted dashboard.
 
@@ -199,12 +199,14 @@ Do this when hosting. Never paste secret values in chat.
    - Callback URL: `https://<your-domain>/api/auth/callback`. For local use, also add `http://localhost:3000/api/auth/callback`.
    - Check **Expire user authorization tokens**.
    - Webhook: **uncheck Active**. The dashboard polls the API.
-   - Repository permissions, **all read-only**: *Actions: Read*, *Contents: Read*, *Metadata: Read*. Nothing else. No private key is needed.
+   - Repository permissions: *Contents: Read & write*, *Pull requests: Read & write*, *Issues: Read & write*, *Actions: Read & write*, *Metadata: Read*. Nothing else. No private key is needed.
+   - The app writes only when a user with write access to the repository clicks an action (Run stress, Propose fix), using that user's own token; fix PRs are drafts and are never merged automatically. After you raise the permissions, every installation owner must approve them on GitHub before the actions work there; until then the dashboard shows which permission is missing.
    - Where can it be installed: *Only on this account* (private beta).
 2. Note the **Client ID** and generate a **client secret**.
 3. **Install** the app on the repositories that use the Action.
 4. Set the env vars in Vercel (Production + Preview) or in `apps/web/.env.local` (see `apps/web/.env.example`):
    `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`, `GITHUB_APP_SLUG`, `SESSION_SECRET` (`openssl rand -base64 48`), and optionally `APP_URL`.
+   Optionally `FLAKEPRINT_BACKEND_URL` (the backend on Render): it is the only backend setting, needs no key, and enables AI explanations, Sync and Propose fix. Run stress and the logs work without it.
 5. Vercel project settings:
    - Root Directory `apps/web`, Framework Next.js, Node 24.
    - Install command `cd ../.. && corepack enable && pnpm install --frozen-lockfile`.

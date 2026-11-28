@@ -1,0 +1,154 @@
+import 'server-only';
+import { cookies } from 'next/headers';
+import { Badge, Panel, Table } from '@/components/ui';
+import { backendConfig } from '@/features/history/backend';
+import type { GitHubClient } from '@/lib/github';
+import { ActionForm } from './ActionForm';
+import { proposeFix, runStress, savePrefs, syncRepo } from './actions';
+import { MAX_FIX_LINES, PREFS_COOKIE, STRESS_WORKFLOW, readFixLimit, safeRepoPath } from './fix';
+import { listFixItems, listStressRuns, repoAccess, safeHref } from './github';
+
+const when = (t: string) => t.slice(0, 16).replace('T', ' ');
+const errText = (e: unknown) => (e as Error).message;
+
+function Ext({ href, children }: { href: unknown; children: React.ReactNode }) {
+  const h = safeHref(href);
+  return h ? <a href={h}>{children}</a> : <>{children}</>;
+}
+
+async function access(gh: GitHubClient, owner: string, repo: string) {
+  try {
+    return await repoAccess(gh, owner, repo);
+  } catch (e) {
+    return { error: errText(e) };
+  }
+}
+
+const Hidden = ({ owner, repo }: { owner: string; repo: string }) => (
+  <>
+    <input type="hidden" name="owner" value={owner} />
+    <input type="hidden" name="repo" value={repo} />
+  </>
+);
+
+/** Sync + Run stress, for users with write access. */
+export async function RepoActions({ gh, owner, repo }: { gh: GitHubClient; owner: string; repo: string }) {
+  const a = await access(gh, owner, repo);
+  if ('error' in a) return <Panel role="alert">Could not check your access to {owner}/{repo}: {a.error}</Panel>;
+  if (!a.push) return <p>You need write access to {owner}/{repo} to run actions.</p>;
+  return (
+    <>
+      {backendConfig() ? (
+        <ActionForm action={syncRepo} label="Sync" name={`Sync ${owner}/${repo}`}>
+          <Hidden owner={owner} repo={repo} />
+          Ask the Flakeprint backend to re-read the data branch.
+        </ActionForm>
+      ) : (
+        <p>Sync is unavailable: this dashboard is not connected to a Flakeprint backend (FLAKEPRINT_BACKEND_URL).</p>
+      )}
+      <ActionForm action={runStress} label="Run stress" name={`Run stress on ${owner}/${repo}`}>
+        <Hidden owner={owner} repo={repo} />
+        Dispatch <code>{STRESS_WORKFLOW}</code> with your GitHub account:{' '}
+        <label>
+          Runs <input type="number" name="runs" min={1} max={10} step={1} defaultValue={5} required style={{ width: '4em' }} />
+        </label>{' '}
+        <label>
+          Ref <input type="text" name="ref" defaultValue={a.defaultBranch} required maxLength={100} />
+        </label>
+      </ActionForm>
+    </>
+  );
+}
+
+/** Stress runs and fix PRs/issues, read with the user's token. Errors are shown, never thrown. */
+export async function RepoActivity({ gh, owner, repo }: { gh: GitHubClient; owner: string; repo: string }) {
+  const [runs, fixes] = await Promise.all([listStressRuns(gh, owner, repo).catch((e: unknown) => ({ error: errText(e) })), listFixItems(gh, owner, repo).catch((e: unknown) => ({ error: errText(e) }))]);
+  return (
+    <>
+      <h2>Stress runs</h2>
+      {runs === undefined ? (
+        <p>
+          No <code>{STRESS_WORKFLOW}</code> workflow in this repository.
+        </p>
+      ) : 'error' in runs ? (
+        <Panel role="alert">Could not load stress runs: {runs.error}</Panel>
+      ) : runs.length ? (
+        <Table label="stress runs" head={['Run', 'Status', 'Conclusion', 'Ref', 'Created', 'Triggered by']}>
+          {runs.map((r) => (
+            <tr key={r.id}>
+              <td>
+                <Ext href={r.html_url}>{r.id}</Ext>
+              </td>
+              <td>{r.status ?? '—'}</td>
+              <td>{r.conclusion ?? '—'}</td>
+              <td>
+                <code>{r.head_branch ?? '—'}</code>
+              </td>
+              <td>{when(r.created_at)}</td>
+              <td>{r.triggering_actor?.login ?? r.actor?.login ?? '—'}</td>
+            </tr>
+          ))}
+        </Table>
+      ) : (
+        <p>No stress runs yet.</p>
+      )}
+      <h2>Fix PRs and issues</h2>
+      {'error' in fixes ? (
+        <Panel role="alert">Could not load fix PRs and issues: {fixes.error}</Panel>
+      ) : fixes.length ? (
+        <Table label="fix PRs and issues" head={['Kind', 'Number', 'Title', 'State', 'Author', 'Created']}>
+          {fixes.map((f) => (
+            <tr key={f.number}>
+              <td>{f.pull_request ? 'PR' : 'issue'}</td>
+              <td>
+                <Ext href={f.html_url}>#{f.number}</Ext>
+              </td>
+              <td>{f.title}</td>
+              <td>
+                {f.pull_request?.merged_at ? 'merged' : f.state}
+                {f.draft ? (
+                  <>
+                    {' '}
+                    <Badge>draft</Badge>
+                  </>
+                ) : null}
+              </td>
+              <td>{f.user?.login ?? '—'}</td>
+              <td>{when(f.created_at)}</td>
+            </tr>
+          ))}
+        </Table>
+      ) : (
+        <p>No fix PRs or issues labelled flakeprint-fix.</p>
+      )}
+    </>
+  );
+}
+
+/** "Propose fix" for one flaky test: a button only, never automatic. */
+export async function ProposeFix({ gh, owner, repo, idHash, name, file }: { gh: GitHubClient; owner: string; repo: string; idHash: string; name: string; file: string }) {
+  const a = await access(gh, owner, repo);
+  if ('error' in a) return <Panel role="alert">Could not check your access to {owner}/{repo}: {a.error}</Panel>;
+  if (!a.push) return <p>You need write access to {owner}/{repo} to run actions.</p>;
+  if (!backendConfig()) return <p>Propose fix is unavailable: this dashboard is not connected to a Flakeprint backend (FLAKEPRINT_BACKEND_URL).</p>;
+  if (!safeRepoPath(file)) return <p>Propose fix is unavailable: the test report has no usable file path for this test.</p>;
+  return (
+    <ActionForm action={proposeFix} label="Propose fix" name={`Propose fix for ${name}`}>
+      <Hidden owner={owner} repo={repo} />
+      <input type="hidden" name="idHash" value={idHash} />
+      Sends the observed facts and <code>{file}</code> (up to {MAX_FIX_LINES} lines) to the AI backend, then opens a draft PR with your GitHub account, or an issue if the change cannot be applied. Nothing is merged automatically.
+    </ActionForm>
+  );
+}
+
+/** The signed-in user's own "Max open fix PRs" (cookie fp_prefs). */
+export async function FixPrefs() {
+  const limit = readFixLimit((await cookies()).get(PREFS_COOKIE)?.value);
+  return (
+    <ActionForm action={savePrefs} label="Save" name="Save fix PR limit">
+      <label>
+        Max open fix PRs (yours) <input type="number" name="fixPrLimit" min={0} max={50} step={1} required defaultValue={limit} style={{ width: '4em' }} />
+      </label>
+    </ActionForm>
+  );
+}

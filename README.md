@@ -159,7 +159,7 @@ Retries of the same workflow run (`run_attempt`) are labelled `retry`. Other wor
 
 ## Dashboard
 
-`apps/web` is a Next.js dashboard: repo overview (tracked / healthy / flaky / broken / new / recovered / critical, top time-wasting tests, recent activity), flaky and broken test lists with search, filters and sorting, a per-test page (stable ID, owner, state, flake rate with credible interval, run timeline, duration trend, fingerprints, commit and environment history, reviewer assistant), a failed-vs-passed comparison view, analytics (daily/weekly/monthly, branches, suites, environments, flake debt, before/after a fix), a setup wizard, CSV/JSON export and a PDF reliability report. You sign in with a read-only GitHub App and see only the repositories that both the app installation and you can access. The live run page shows real GitHub job and step progress. When the Flakeprint report for that attempt lands, it shows inputs, counts, error fingerprints and links to both attempts. It has no database: everything is read from the GitHub API and the `flakeprint-data` branch. For GitHub App setup, see [BUILD_STATUS.md](BUILD_STATUS.md#owner-setup-for-the-dashboard).
+`apps/web` is a Next.js dashboard: repo overview (tracked / healthy / flaky / broken / new / recovered / critical, top time-wasting tests, recent activity), flaky and broken test lists with search, filters and sorting, a per-test page (stable ID, owner, state, flake rate with credible interval, run timeline, duration trend, fingerprints, commit and environment history, reviewer assistant), a failed-vs-passed comparison view, analytics (daily/weekly/monthly, branches, suites, environments, flake debt, before/after a fix), a setup wizard, CSV/JSON export and a PDF reliability report. You sign in with a GitHub App and see only the repositories that both the app installation and you can access. The live run page shows real GitHub job and step progress. When the Flakeprint report for that attempt lands, it shows inputs, counts, error fingerprints and links to both attempts. It has no database: everything is read from the GitHub API and the `flakeprint-data` branch. For GitHub App setup, see [BUILD_STATUS.md](BUILD_STATUS.md#owner-setup-for-the-dashboard).
 
 ## Privacy and security
 
@@ -168,7 +168,7 @@ Retries of the same workflow run (`run_attempt`) are labelled `retry`. Other wor
 - The token goes to git as an HTTP header through environment config. It is never put in URLs, argv or `.git/config`.
 - Pull requests from forks run read-only.
 - Untrusted test names and output are escaped in summaries.
-- The dashboard's GitHub App is read-only: Actions, Contents and Metadata.
+- The dashboard's GitHub App reads Actions, Contents, Issues, Pull requests and Metadata. The app writes only when a user with write access to the repository clicks an action (Run stress, Propose fix), using that user's own token; fix PRs are drafts and are never merged automatically. Each action re-checks your write access on the server.
 
 ## Development
 

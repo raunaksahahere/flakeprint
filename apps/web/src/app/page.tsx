@@ -31,7 +31,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ n
           <a href={`/api/auth/login?next=${next}`}>Sign in with GitHub</a>
         </p>
       )}
-      <p>Read-only GitHub App. You will only see repositories that both you and the app installation can access. History stays on the <code>flakeprint-data</code> branch of each repository.</p>
+      <p>Flakeprint writes to a repository only when someone with write access clicks an action (Run stress, Propose fix); fix PRs are drafts and never merged automatically. You will only see repositories that both you and the app installation can access. History stays on the <code>flakeprint-data</code> branch of each repository.</p>
     </>
   );
 }
