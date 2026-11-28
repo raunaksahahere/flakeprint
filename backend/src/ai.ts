@@ -72,8 +72,11 @@ async function explainLocal(local: LocalLlm, facts: ReturnType<typeof evidenceFa
       body: JSON.stringify({
         model: local.model,
         stream: false,
+        // Hybrid-thinking models (MiniCPM5) otherwise spend the whole token budget thinking and never answer.
+        think: false,
         format: SCHEMA,
-        options: { temperature: 0.2 },
+        // Small models occasionally loop until the context is full; cap the answer (~30 s on a laptop GPU).
+        options: { temperature: 0.2, num_predict: 3072 },
         messages: [
           { role: 'system', content: SYSTEM },
           { role: 'user', content: `Evidence recorded by Flakeprint (JSON):\n\n${JSON.stringify(facts, null, 2)}\n\nExplain what could cause this pattern, as JSON with summary, hypotheses, investigationSteps, suggestedChanges, confidence and caveats.` },

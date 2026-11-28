@@ -277,7 +277,10 @@ describe('AI is optional', () => {
     expect(local).toMatchObject({ aiStatus: 'up', ai, servedBy: 'minicpm5-1b', model: 'minicpm5-1b' });
     expect(seen[0]!.url).toBe('http://llm.test/api/chat');
     expect(seen[0]!.headers.get('authorization')).toBe('Bearer secret');
-    expect((await seen[0]!.json()).format.required).toContain('hypotheses');
+    const sent = await seen[0]!.json();
+    expect(sent.format.required).toContain('hypotheses');
+    expect(sent.think).toBe(false);
+    expect(sent.options.num_predict).toBe(3072);
     const broken = (async () => Response.json({ message: { content: '{"summary":1}' } })) as unknown as typeof fetch;
     expect(await explain(undefined, facts, undefined, { url: 'http://llm.test', model: 'm', fetchImpl: broken })).toMatchObject({ aiStatus: 'down', ai: null });
     const gemini = new GoogleGenAI({ apiKey: 'k', httpOptions: { fetch: geminiFetch } });
