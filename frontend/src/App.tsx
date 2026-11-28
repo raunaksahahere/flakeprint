@@ -1,325 +1,518 @@
 import { useState } from 'react';
-import { DecisionExplorer } from './components/DecisionExplorer';
-import { ArrowRightIcon } from './components/Icons';
-import { QuickstartBuilder } from './components/QuickstartBuilder';
 import { ACTION_INPUTS, STATE_SPECS, type FlakeState } from './data/flakeprintData';
 
-const SAMPLE_COUNTS = [
-  { label: 'Confirmed flaky', value: 1, highlight: true },
-  { label: 'Suspected flaky', value: 1, highlight: false },
-  { label: 'New failure', value: 1, highlight: false },
-  { label: 'Broken', value: 1, highlight: false },
-  { label: 'Recovering', value: 1, highlight: false },
-  { label: 'Healthy', value: 42, highlight: false },
-  { label: 'Attempts compared', value: 9, highlight: false },
+type NavTab = 'overview' | 'findings' | 'quickstart' | 'inputs';
+
+const RUN_TIMELINE = [
+  { label: 'Attempt', num: '#1', detail: 'demo/test/checkout.test.ts failed (fp_9a4c2e1b)', badge: 'FAIL' },
+  { label: 'Attempt', num: '#2', detail: 'Same commit retry passed → Confirmed flaky', badge: 'PASS' },
+  { label: 'Attempt', num: '#3', detail: 'SessionStoreTest passed after Surefire retry', badge: 'SUSPECTED' },
+  { label: 'Attempt', num: '#4', detail: 'parser.test.ts failed once on new commit', badge: 'NEW' },
+  { label: 'Attempt', num: '#5', detail: 'auth.test.ts failed 3 consecutive runs', badge: 'BROKEN' },
+  { label: 'Attempt', num: '#6', detail: 'shard.test.ts 2/5 recovery passes', badge: 'RECOVERING' },
+  { label: 'Attempt', num: '#7', detail: '42 healthy tests verified across matrix', badge: 'HEALTHY' },
 ];
 
 export function App() {
-  const [filter, setFilter] = useState<'all' | FlakeState>('all');
+  const [activeTab, setActiveTab] = useState<NavTab>('overview');
+  const [selectedState, setSelectedState] = useState<FlakeState>('confirmed-flaky');
+  const [selectedRunIdx, setSelectedRunIdx] = useState(1);
 
-  const visibleFindings =
-    filter === 'all' ? STATE_SPECS : STATE_SPECS.filter((s) => s.id === filter);
+  // Quickstart YAML builder state
+  const [resultsGlob, setResultsGlob] = useState('**/junit*.xml');
+  const [mode, setMode] = useState<'both' | 'record' | 'analyze'>('both');
+  const [dataBranch, setDataBranch] = useState('flakeprint-data');
+  const [copied, setCopied] = useState(false);
+
+  const activeFinding = STATE_SPECS.find((s) => s.id === selectedState) ?? STATE_SPECS[0];
+  const activeRun = RUN_TIMELINE[selectedRunIdx] ?? RUN_TIMELINE[1];
+
+  const yamlSnippet = [
+    'permissions:',
+    '  contents: write   # push history to flakeprint-data',
+    '  actions: read     # optional: exact job links',
+    '',
+    'steps:',
+    '  - uses: actions/checkout@v7',
+    '  - id: tests',
+    '    run: npm test',
+    '  - uses: raunaksahahere/flakeprint@v0',
+    '    if: ${{ !cancelled() }}',
+    '    with:',
+    `      results: "${resultsGlob || '**/junit*.xml'}"`,
+    '      test-outcome: ${{ steps.tests.outcome }}',
+    ...(mode !== 'both' ? [`      mode: ${mode}`] : []),
+    ...(dataBranch && dataBranch !== 'flakeprint-data' ? [`      data-branch: ${dataBranch}`] : []),
+    '      matrix: ${{ toJSON(matrix) }}',
+  ].join('\n');
+
+  async function copyYaml() {
+    try {
+      await navigator.clipboard.writeText(yamlSnippet);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setCopied(false);
+    }
+  }
 
   return (
-    <div>
-      <header className="topbar">
-        <div className="container topbar-inner">
-          <a href="#top" className="brand">
-            <span className="brand-mark" aria-hidden="true" />
-            <span>Flakeprint</span>
-          </a>
+    <div className="app-shell">
+      <aside className="sidebar">
+        <div className="sidebar-top">
+          <div className="workspace-pill">
+            <div className="workspace-avatar">FP</div>
+            <div className="workspace-meta">
+              <div className="workspace-name">Flakeprint</div>
+              <div className="workspace-sub">flakeprint-data · v0.x</div>
+            </div>
+          </div>
 
-          <nav className="nav-links" aria-label="Primary navigation">
-            <a href="#rules">
-              <span className="nav-folio">01</span>
-              <span>Decision rules</span>
-            </a>
-            <a href="#report">
-              <span className="nav-folio">02</span>
-              <span>Sample report</span>
-            </a>
-            <a href="#quickstart">
-              <span className="nav-folio">03</span>
-              <span>Quickstart</span>
-            </a>
-            <a href="#architecture">
-              <span className="nav-folio">04</span>
-              <span>Architecture</span>
-            </a>
+          <nav className="nav-group" aria-label="Dashboard navigation">
+            <button
+              type="button"
+              className={`nav-item${activeTab === 'overview' ? ' active' : ''}`}
+              onClick={() => setActiveTab('overview')}
+            >
+              <span>Overview</span>
+            </button>
+            <button
+              type="button"
+              className={`nav-item${activeTab === 'findings' ? ' active' : ''}`}
+              onClick={() => setActiveTab('findings')}
+            >
+              <span>Decision Rules &amp; Findings</span>
+            </button>
+            <button
+              type="button"
+              className={`nav-item${activeTab === 'quickstart' ? ' active' : ''}`}
+              onClick={() => setActiveTab('quickstart')}
+            >
+              <span>Workflow Quickstart</span>
+            </button>
+            <button
+              type="button"
+              className={`nav-item${activeTab === 'inputs' ? ' active' : ''}`}
+              onClick={() => setActiveTab('inputs')}
+            >
+              <span>Action Inputs (14)</span>
+            </button>
           </nav>
 
-          <a
-            className="nav-cta"
-            href="https://github.com/raunaksahahere/flakeprint"
-            target="_blank"
-            rel="noreferrer"
-          >
-            <span>GitHub</span>
-            <ArrowRightIcon />
-          </a>
+          <div>
+            <div className="sidebar-section-head">
+              <span>Tracked Contexts</span>
+            </div>
+            <div className="nav-group">
+              <div className="nav-item" style={{ cursor: 'default' }}>
+                <span className="suite-dot" style={{ background: '#6c5ce7' }} />
+                <span>ci.yml · unit</span>
+              </div>
+              <div className="nav-item" style={{ cursor: 'default' }}>
+                <span className="suite-dot" style={{ background: '#14b8a6' }} />
+                <span>ci.yml · e2e</span>
+              </div>
+              <div className="nav-item" style={{ cursor: 'default' }}>
+                <span className="suite-dot" style={{ background: '#f59e0b' }} />
+                <span>flakeprint-demo.yml</span>
+              </div>
+            </div>
+          </div>
         </div>
-      </header>
 
-      <main id="top">
-        <section className="hero">
-          <div className="container hero-grid">
-            <div className="hero-main">
-              <div className="folio-tag">
-                <span className="folio-num">00</span>
-                <span>GitHub Action · v0.x</span>
-              </div>
-              <h1 className="hero-title">
-                Tests that fail, then pass on unchanged code.
-              </h1>
-              <p className="hero-lead">
-                Flakeprint runs after your tests in GitHub Actions, compares executions of the same test on the same commit with the same settings, and stores history on a <code>flakeprint-data</code> branch in your repository.
-              </p>
-              <div className="hero-actions">
-                <a href="#rules" className="btn-primary">
-                  <span>Inspect decision rules</span>
-                  <ArrowRightIcon />
-                </a>
-                <a href="#quickstart" className="btn-secondary">
-                  <span>Configure workflow YAML</span>
-                </a>
-              </div>
+        <div className="sidebar-promo">
+          <div className="promo-title">Zero-infra GitHub Action</div>
+          <p className="promo-desc">
+            History stays on your <code>flakeprint-data</code> branch as gzip NDJSON shards. No external database required.
+          </p>
+          <button
+            type="button"
+            className="promo-btn"
+            onClick={() => setActiveTab('quickstart')}
+          >
+            Configure Action YAML
+          </button>
+        </div>
+      </aside>
+
+      <main className="main-area">
+        <header className="hero-header">
+          <div className="hero-date">GitHub Actions · Same-Commit Flaky Test Detection</div>
+          <h1 className="hero-title">Flakeprint Workspace</h1>
+          <div className="hero-row">
+            <p className="hero-gradient-sub">
+              Tests that fail, then pass on unchanged code.
+            </p>
+            <div className="action-pills">
+              <button
+                type="button"
+                className="pill-btn primary"
+                onClick={() => setActiveTab('quickstart')}
+              >
+                Add to Workflow
+              </button>
+              <button
+                type="button"
+                className="pill-btn"
+                onClick={() => setActiveTab('findings')}
+              >
+                Inspect 5 States
+              </button>
+              <button
+                type="button"
+                className="pill-btn"
+                onClick={() => setActiveTab('inputs')}
+              >
+                Action Inputs
+              </button>
+              <a
+                className="pill-btn"
+                href="https://github.com/raunaksahahere/flakeprint"
+                target="_blank"
+                rel="noreferrer"
+              >
+                GitHub Repo
+              </a>
             </div>
-
-            <aside className="hero-aside" aria-label="Core properties">
-              <div className="aside-cell">
-                <div className="aside-k">Storage</div>
-                <div className="aside-v">
-                  Gzip NDJSON shards on <code>flakeprint-data</code>. No external database.
-                </div>
-              </div>
-              <div className="aside-cell">
-                <div className="aside-k">Comparison scope</div>
-                <div className="aside-v">
-                  Same commit SHA, workflow file, job, matrix leg, runner OS, and settings.
-                </div>
-              </div>
-              <div className="aside-cell">
-                <div className="aside-k">Privacy</div>
-                <div className="aside-v">
-                  Secrets redacted and error text truncated before any shard is written.
-                </div>
-              </div>
-              <div className="aside-cell">
-                <div className="aside-k">Dashboard access</div>
-                <div className="aside-v">
-                  Read-only GitHub App scoped to Actions, Contents, and Metadata.
-                </div>
-              </div>
-            </aside>
           </div>
-        </section>
+        </header>
 
-        <section id="rules" className="section section-alt">
-          <div className="container">
-            <div className="section-header">
-              <div className="section-folio">
-                <span className="section-num">01</span>
-                <span className="section-kicker">Decision rules</span>
-              </div>
-              <div>
-                <h2 className="section-title">How Flakeprint decides</h2>
-                <p className="section-desc">
-                  Results from a different commit or different settings are shown for context, but never count as flakiness evidence. Select a state to inspect a sample finding and its evidence table.
-                </p>
-              </div>
-            </div>
-
-            <DecisionExplorer />
-          </div>
-        </section>
-
-        <section id="report" className="section">
-          <div className="container">
-            <div className="section-header">
-              <div className="section-folio">
-                <span className="section-num">02</span>
-                <span className="section-kicker">Sample report</span>
-              </div>
-              <div>
-                <h2 className="section-title">Commit report structure</h2>
-                <p className="section-desc">
-                  Sample summary counts and findings matching the <code>AnalysisReport</code> structure in <code>@flakeprint/core</code>.
-                </p>
-              </div>
-            </div>
-
-            <div className="counts-grid" aria-label="Sample commit counts">
-              {SAMPLE_COUNTS.map((item) => (
-                <div key={item.label} className="count-cell">
-                  <div className={`count-val tabular${item.highlight ? ' highlight' : ''}`}>
-                    {item.value}
+        {(activeTab === 'overview' || activeTab === 'findings') && (
+          <div className="bento-grid">
+            <div className="bento-col">
+              <section className="card card-elevated" aria-label="Sample Findings">
+                <div className="card-head">
+                  <div className="card-title-wrap">
+                    <h2 className="card-title">Same-Commit Findings</h2>
+                    <span className="card-sub-badge">Sample run</span>
                   </div>
-                  <div className="count-label">{item.label}</div>
+                  <span className="tabular" style={{ fontSize: '12px', color: 'var(--ink-secondary)' }}>
+                    9 attempts compared
+                  </span>
                 </div>
-              ))}
-            </div>
 
-            <div className="filter-bar">
-              <div className="filter-tabs" role="group" aria-label="Filter sample findings">
-                <button
-                  type="button"
-                  className={`filter-tab${filter === 'all' ? ' active' : ''}`}
-                  onClick={() => setFilter('all')}
-                >
-                  All ({STATE_SPECS.length})
-                </button>
-                {STATE_SPECS.map((s) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    className={`filter-tab${filter === s.id ? ' active' : ''}`}
-                    onClick={() => setFilter(s.id)}
-                  >
-                    {s.label}
-                  </button>
-                ))}
-              </div>
-              <span className="sample-tag">Sample data</span>
-            </div>
+                {STATE_SPECS.map((spec) => {
+                  const isSelected = spec.id === selectedState;
+                  const pillClass =
+                    spec.id === 'confirmed-flaky'
+                      ? 'pill-confirmed'
+                      : spec.id === 'suspected-flaky'
+                        ? 'pill-suspected'
+                        : spec.id === 'broken'
+                          ? 'pill-broken'
+                          : spec.id === 'new-failure'
+                            ? 'pill-new'
+                            : 'pill-recovering';
 
-            <div className="table-wrap">
-              <table className="swiss-table">
-                <thead>
-                  <tr>
-                    <th>State</th>
-                    <th>Test</th>
-                    <th>Settings key</th>
-                    <th>Fingerprint</th>
-                    <th>Evidence</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {visibleFindings.map((spec) => (
-                    <tr key={spec.id}>
-                      <td>
-                        <span className={`outcome-pill ${spec.id === 'confirmed-flaky' ? 'outcome-fail' : 'outcome-pass'}`}>
-                          {spec.label}
+                  return (
+                    <div key={spec.id} className="state-group">
+                      <div className="group-header">
+                        <span className={`group-pill ${pillClass}`}>{spec.label}</span>
+                        <span style={{ fontSize: '11.5px', color: 'var(--ink-tertiary)' }}>
+                          {spec.sampleTest.evidence.length} evidence
                         </span>
-                      </td>
-                      <td>
-                        <div style={{ fontWeight: 600 }}>{spec.sampleTest.name}</div>
-                        <div style={{ color: 'var(--ink-secondary)', marginTop: '2px' }}>
-                          <code>{spec.sampleTest.file}</code>
+                      </div>
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        className={`finding-row${isSelected ? ' selected' : ''}`}
+                        onClick={() => setSelectedState(spec.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') setSelectedState(spec.id);
+                        }}
+                      >
+                        <div style={{ minWidth: 0 }}>
+                          <div className="finding-name">{spec.sampleTest.name}</div>
+                          <div className="finding-file">
+                            <code>{spec.sampleTest.settingsKey}</code>
+                          </div>
                         </div>
-                      </td>
-                      <td>
-                        <code>{spec.sampleTest.settingsKey}</code>
-                      </td>
-                      <td>
-                        <code>{spec.sampleTest.fingerprint}</code>
-                      </td>
-                      <td className="tabular">
-                        {spec.sampleTest.evidence.map((e) => `${e.outcome} (#${e.runAttempt})`).join(' · ')}
-                      </td>
-                    </tr>
+                        <span
+                          className={`confidence-chip ${
+                            spec.sampleTest.confidence === 'high' ? 'conf-high' : 'conf-medium'
+                          }`}
+                        >
+                          {spec.sampleTest.confidence}
+                        </span>
+                        <span className="run-meta tabular">
+                          {spec.sampleTest.evidence.map((e) => `${e.outcome} #${e.runAttempt}`).join(' · ')}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+
+                <div className="evidence-box">
+                  <div className="evidence-title">
+                    Selected Rule · {activeFinding.label} ({activeFinding.id})
+                  </div>
+                  <p className="evidence-desc">{activeFinding.sampleTest.explanation}</p>
+                  <table className="mini-table">
+                    <thead>
+                      <tr>
+                        <th>Outcome</th>
+                        <th>Run / Attempt</th>
+                        <th>Relation</th>
+                        <th>Commit</th>
+                        <th>Fingerprint</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {activeFinding.sampleTest.evidence.map((ev, i) => (
+                        <tr key={`${ev.runId}-${ev.runAttempt}-${i}`}>
+                          <td>
+                            <strong>{ev.outcome}</strong>
+                          </td>
+                          <td className="tabular">
+                            run {ev.runId} #{ev.runAttempt}
+                          </td>
+                          <td>{ev.relation}</td>
+                          <td>
+                            <code>{ev.sha}</code>
+                          </td>
+                          <td>
+                            <code>{ev.fingerprint}</code>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+              <section className="card" aria-label="Sample Commit Health">
+                <div className="card-head">
+                  <h2 className="card-title">Commit Health &amp; Thresholds</h2>
+                  <span className="card-sub-badge">Sample counts</span>
+                </div>
+
+                <div className="goal-row">
+                  <div>
+                    <div className="goal-title">Healthy tests on commit</div>
+                    <div className="goal-sub">42 healthy of 47 total tests</div>
+                  </div>
+                  <div className="bar-track">
+                    <div className="bar-fill" style={{ width: '89%', background: '#14b8a6' }} />
+                  </div>
+                  <div className="goal-pct tabular">89%</div>
+                </div>
+
+                <div className="goal-row">
+                  <div>
+                    <div className="goal-title">Recovery streak progress</div>
+                    <div className="goal-sub">2 of 5 consecutive passes (recovery-runs: 5)</div>
+                  </div>
+                  <div className="bar-track">
+                    <div className="bar-fill" style={{ width: '40%', background: '#f59e0b' }} />
+                  </div>
+                  <div className="goal-pct tabular">40%</div>
+                </div>
+
+                <div className="goal-row">
+                  <div>
+                    <div className="goal-title">Same-settings comparison coverage</div>
+                    <div className="goal-sub">Matrix &amp; OS legs isolated by settingsKey</div>
+                  </div>
+                  <div className="bar-track">
+                    <div className="bar-fill" style={{ width: '100%', background: '#6c5ce7' }} />
+                  </div>
+                  <div className="goal-pct tabular">100%</div>
+                </div>
+              </section>
+            </div>
+
+            <div className="bento-col">
+              <section className="card" aria-label="Monorepo Packages">
+                <div className="card-head">
+                  <h2 className="card-title">Repository Modules</h2>
+                  <span style={{ fontSize: '12px', color: 'var(--ink-tertiary)' }}>Monorepo</span>
+                </div>
+                <div className="projects-grid">
+                  <button type="button" className="project-tile" onClick={() => setActiveTab('findings')}>
+                    <div className="project-icon" style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}>
+                      C
+                    </div>
+                    <div>
+                      <div className="project-name">packages/core</div>
+                      <div className="project-sub">Parser &amp; classifier</div>
+                    </div>
+                  </button>
+                  <button type="button" className="project-tile" onClick={() => setActiveTab('quickstart')}>
+                    <div className="project-icon" style={{ background: 'linear-gradient(135deg, #14b8a6, #0d9488)' }}>
+                      A
+                    </div>
+                    <div>
+                      <div className="project-name">packages/action</div>
+                      <div className="project-sub">GitHub Action bundle</div>
+                    </div>
+                  </button>
+                  <button type="button" className="project-tile" onClick={() => setActiveTab('overview')}>
+                    <div className="project-icon" style={{ background: 'linear-gradient(135deg, #a855f7, #ec4899)' }}>
+                      W
+                    </div>
+                    <div>
+                      <div className="project-name">apps/web</div>
+                      <div className="project-sub">Next.js dashboard</div>
+                    </div>
+                  </button>
+                  <button type="button" className="project-tile" onClick={() => setActiveTab('inputs')}>
+                    <div className="project-icon" style={{ background: 'linear-gradient(135deg, #3b82f6, #6366f1)' }}>
+                      D
+                    </div>
+                    <div>
+                      <div className="project-name">demo/</div>
+                      <div className="project-sub">Deterministic suite</div>
+                    </div>
+                  </button>
+                </div>
+              </section>
+
+              <section className="card" aria-label="Attempt Timeline">
+                <div className="card-head">
+                  <h2 className="card-title">Attempt Timeline</h2>
+                  <span className="card-sub-badge">Sample</span>
+                </div>
+                <div className="timeline-strip">
+                  {RUN_TIMELINE.map((item, idx) => (
+                    <button
+                      key={item.num}
+                      type="button"
+                      className={`day-pill${selectedRunIdx === idx ? ' active' : ''}`}
+                      onClick={() => setSelectedRunIdx(idx)}
+                    >
+                      <div className="day-k">{item.label}</div>
+                      <div className="day-v tabular">{item.num}</div>
+                    </button>
                   ))}
-                </tbody>
-              </table>
+                </div>
+                <div className="timeline-detail">
+                  <div>
+                    <div style={{ fontWeight: 600, fontSize: '13px' }}>{activeRun.detail}</div>
+                    <div style={{ fontSize: '11.5px', color: 'var(--ink-secondary)', marginTop: '2px' }}>
+                      Shard: <code>runs/YYYY/MM/&lt;sha&gt;/&lt;run_id&gt;-&lt;attempt&gt;-&lt;jobKey&gt;.ndjson.gz</code>
+                    </div>
+                  </div>
+                  <span className="card-sub-badge">{activeRun.badge}</span>
+                </div>
+              </section>
+
+              <section className="card" aria-label="Privacy & Security">
+                <div className="card-head">
+                  <h2 className="card-title">Privacy &amp; Security</h2>
+                </div>
+                <div className="check-row">
+                  <span>Secrets redacted and error text truncated before storage</span>
+                  <span className="card-sub-badge">Active</span>
+                </div>
+                <div className="check-row">
+                  <span>Git token passed via env HTTP header, never in URLs</span>
+                  <span className="card-sub-badge">Active</span>
+                </div>
+                <div className="check-row">
+                  <span>Pull requests from forks run read-only</span>
+                  <span className="card-sub-badge">Active</span>
+                </div>
+                <div className="check-row">
+                  <span>Read-only GitHub App (Actions, Contents, Metadata)</span>
+                  <span className="card-sub-badge">Active</span>
+                </div>
+              </section>
             </div>
           </div>
-        </section>
+        )}
 
-        <section id="quickstart" className="section section-alt">
-          <div className="container">
-            <div className="section-header">
-              <div className="section-folio">
-                <span className="section-num">03</span>
-                <span className="section-kicker">Quickstart</span>
+        {activeTab === 'quickstart' && (
+          <section className="card card-elevated yaml-card" aria-label="Workflow Quickstart">
+            <div className="card-head">
+              <div className="card-title-wrap">
+                <h2 className="card-title">Add Flakeprint to GitHub Actions</h2>
+                <span className="card-sub-badge">raunaksahahere/flakeprint@v0</span>
               </div>
-              <div>
-                <h2 className="section-title">Add to GitHub Actions</h2>
-                <p className="section-desc">
-                  Run <code>raunaksahahere/flakeprint@v0</code> after any test step that writes JUnit XML. Re-run failed jobs to surface tests that flip between attempts.
-                </p>
-              </div>
+              <button type="button" className="pill-btn primary" onClick={copyYaml}>
+                {copied ? 'Copied YAML' : 'Copy YAML'}
+              </button>
             </div>
 
-            <QuickstartBuilder />
+            <div className="yaml-grid">
+              <div>
+                <div className="field-group">
+                  <label className="field-label" htmlFor="p-results">
+                    JUnit XML glob (results)
+                  </label>
+                  <input
+                    id="p-results"
+                    className="field-input"
+                    value={resultsGlob}
+                    onChange={(e) => setResultsGlob(e.target.value)}
+                  />
+                </div>
+                <div className="field-group">
+                  <label className="field-label" htmlFor="p-mode">
+                    Mode
+                  </label>
+                  <select
+                    id="p-mode"
+                    className="field-select"
+                    value={mode}
+                    onChange={(e) => setMode(e.target.value as 'both' | 'record' | 'analyze')}
+                  >
+                    <option value="both">both</option>
+                    <option value="record">record</option>
+                    <option value="analyze">analyze</option>
+                  </select>
+                </div>
+                <div className="field-group">
+                  <label className="field-label" htmlFor="p-branch">
+                    Data branch
+                  </label>
+                  <input
+                    id="p-branch"
+                    className="field-input"
+                    value={dataBranch}
+                    onChange={(e) => setDataBranch(e.target.value)}
+                  />
+                </div>
+              </div>
+              <pre className="yaml-pre">
+                <code>{yamlSnippet}</code>
+              </pre>
+            </div>
+          </section>
+        )}
 
-            <div className="table-wrap">
-              <table className="swiss-table">
-                <thead>
-                  <tr>
-                    <th>Input</th>
-                    <th>Default</th>
-                    <th>Purpose</th>
+        {activeTab === 'inputs' && (
+          <section className="card card-elevated" aria-label="Action Inputs">
+            <div className="card-head">
+              <h2 className="card-title">Action Inputs Reference</h2>
+              <span className="card-sub-badge">14 inputs</span>
+            </div>
+            <table className="mini-table">
+              <thead>
+                <tr>
+                  <th>Input</th>
+                  <th>Default</th>
+                  <th>Purpose</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ACTION_INPUTS.map((inp) => (
+                  <tr key={inp.name}>
+                    <td>
+                      <code>{inp.name}</code>
+                    </td>
+                    <td>
+                      <code>{inp.defaultVal}</code>
+                    </td>
+                    <td>{inp.purpose}</td>
                   </tr>
-                </thead>
-                <tbody>
-                  {ACTION_INPUTS.map((input) => (
-                    <tr key={input.name}>
-                      <td>
-                        <code>{input.name}</code>
-                      </td>
-                      <td>
-                        <code>{input.defaultVal}</code>
-                      </td>
-                      <td>{input.purpose}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </section>
-
-        <section id="architecture" className="section">
-          <div className="container">
-            <div className="section-header">
-              <div className="section-folio">
-                <span className="section-num">04</span>
-                <span className="section-kicker">Architecture</span>
-              </div>
-              <div>
-                <h2 className="section-title">Shards, redaction, and packages</h2>
-                <p className="section-desc">
-                  Each job attempt writes its own shard file so parallel matrix jobs never conflict when pushing history.
-                </p>
-              </div>
-            </div>
-
-            <div className="arch-grid">
-              <div className="arch-cell">
-                <h3 className="arch-title">Shard layout</h3>
-                <p className="arch-body">
-                  History is stored at <code>runs/YYYY/MM/&lt;sha&gt;/&lt;run_id&gt;-&lt;attempt&gt;-&lt;jobKey&gt;.ndjson.gz</code> on the <code>flakeprint-data</code> branch.
-                </p>
-              </div>
-              <div className="arch-cell">
-                <h3 className="arch-title">Token &amp; secret safety</h3>
-                <p className="arch-body">
-                  Tokens pass to git via environment HTTP headers, never in URLs or <code>.git/config</code>. Error text is redacted and truncated before storage.
-                </p>
-              </div>
-              <div className="arch-cell">
-                <h3 className="arch-title">Monorepo layout</h3>
-                <p className="arch-body">
-                  <code>packages/core</code> handles JUnit parsing, fingerprints, and classification; <code>packages/action</code> bundles the Action; <code>apps/web</code> serves the dashboard.
-                </p>
-              </div>
-            </div>
-          </div>
-        </section>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        )}
       </main>
-
-      <footer className="footer">
-        <div className="container footer-inner">
-          <span>Flakeprint · Apache License 2.0</span>
-          <a
-            href="https://github.com/raunaksahahere/flakeprint"
-            target="_blank"
-            rel="noreferrer"
-          >
-            github.com/raunaksahahere/flakeprint
-          </a>
-        </div>
-      </footer>
     </div>
   );
 }
+
 export default App;
