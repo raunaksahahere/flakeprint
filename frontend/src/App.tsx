@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { DeveloperStory } from './components/DeveloperStory';
 import { ACTION_INPUTS, PROJECTS, STATE_SPECS, type FlakeState } from './data/flakeprintData';
 
 type MainView = 'landing' | 'home' | 'project' | 'quickstart' | 'inputs';
@@ -198,7 +199,13 @@ export function App() {
             </div>
           </section>
 
-          <section className="shuffle-grid" aria-label="Flakeprint capabilities">
+          <DeveloperStory
+            onSkip={() => {
+              document.getElementById('landing-capabilities')?.scrollIntoView({ behavior: 'smooth' });
+            }}
+          />
+
+          <section id="landing-capabilities" className="shuffle-grid" aria-label="Flakeprint capabilities">
             <div className="shuffle-wrap">
               <div className="shuffle-back one" />
               <div className="shuffle-back two" />
