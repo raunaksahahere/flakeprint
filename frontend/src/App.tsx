@@ -3,7 +3,7 @@ import flakeprintLogo from './assets/flakeprint-logo.png';
 import { DeveloperStory } from './components/DeveloperStory';
 import { ACTION_INPUTS, PROJECTS, STATE_SPECS, type FlakeState } from './data/flakeprintData';
 
-type MainView = 'landing' | 'home' | 'project' | 'quickstart' | 'inputs';
+type MainView = 'landing' | 'dark-landing' | 'home' | 'project' | 'quickstart' | 'inputs';
 
 const ATTEMPT_DAYS = [
   { label: 'Run', num: '#1', tip: 'checkout.test.ts failed (fp_9a4c2e1b)', h1: 54, h2: 32, c1: '#161a1d', c2: '#d6335c' },
@@ -111,8 +111,8 @@ export function App() {
             <button type="button" className="tab-pill" onClick={() => setView('home')}>
               Projects Home
             </button>
-            <button type="button" className="tab-pill" onClick={() => setView('project')}>
-              Project Overview
+            <button type="button" className="tab-pill" onClick={() => setView('dark-landing')}>
+              Dark Lime Edition
             </button>
             <button type="button" className="tab-pill" onClick={() => setView('quickstart')}>
               Quickstart YAML
@@ -246,6 +246,125 @@ export function App() {
     );
   }
 
+  if (view === 'dark-landing') {
+    return (
+      <div className="dark-lime-shell">
+        <header className="dark-lime-nav">
+          <div className="brand-row" style={{ marginBottom: 0, padding: 0 }}>
+            <img
+              src={flakeprintLogo}
+              alt="Flakeprint logo"
+              style={{ width: '36px', height: '36px', borderRadius: '50%', objectFit: 'cover' }}
+            />
+            <span className="brand-name" style={{ color: '#f4f3ee' }}>
+              Flakeprint
+            </span>
+          </div>
+
+          <div className="landing-nav-links">
+            <button type="button" className="slice-tab" onClick={() => setView('landing')}>
+              <span>Light Landing</span>
+            </button>
+            <button type="button" className="slice-tab" onClick={() => setView('home')}>
+              <span>Projects Home</span>
+            </button>
+            <button type="button" className="slice-tab" onClick={() => setView('quickstart')}>
+              <span>Quickstart YAML</span>
+            </button>
+            <button type="button" className="slice-tab active" onClick={() => setView('home')}>
+              <span>Open Dashboard</span>
+            </button>
+          </div>
+        </header>
+
+        <div className="landing-container">
+          <section className="dark-hero-card">
+            <div className="landing-hero-copy">
+              <span className="landing-eyebrow">
+                <span className="landing-eyebrow-dot" />
+                FLAKEPRINT / BLACK + ELECTRIC LIME
+              </span>
+              <h1 className="landing-h1" style={{ color: '#f4f3ee' }}>
+                Zero-infrastructure flaky test detection.
+                <br />
+                <em>Catch the flip before it wastes CI.</em>
+              </h1>
+              <p className="landing-lead" style={{ color: 'rgba(244, 243, 238, 0.8)' }}>
+                Flakeprint runs after your tests, compares executions on the same commit with identical settings, and stores gzip NDJSON shards on your <code>flakeprint-data</code> branch.
+              </p>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
+                <button type="button" className="slice-tab" onClick={() => setView('home')}>
+                  <span>Explore Tested Projects →</span>
+                </button>
+                <button type="button" className="slice-tab" onClick={() => setView('quickstart')}>
+                  <span>Configure Action YAML</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="landing-hero-art" aria-hidden="true">
+              <div className="landing-orbit one" />
+              <div className="landing-orbit two" />
+              <img
+                src={flakeprintLogo}
+                alt="Flakeprint"
+                style={{
+                  width: '184px',
+                  height: '184px',
+                  borderRadius: '50%',
+                  objectFit: 'cover',
+                  position: 'relative',
+                  zIndex: 2,
+                  boxShadow: '0 16px 36px rgba(204, 255, 0, 0.22)',
+                }}
+              />
+            </div>
+          </section>
+
+          <DeveloperStory
+            onSkip={() => {
+              document.getElementById('dark-capabilities')?.scrollIntoView({ behavior: 'smooth' });
+            }}
+          />
+
+          <section id="dark-capabilities" className="shuffle-grid" aria-label="Flakeprint slice capabilities">
+            <article className="slice-card">
+              <span className="slice-tag">M1–M2 · Core &amp; Action</span>
+              <h2 className="landing-card-title">Same-Commit + Same-Settings Matching</h2>
+              <p className="slice-body">
+                Isolates workflow, job, matrix leg, OS, and architecture via <code>settingsKey</code>. Redacts secrets before appending idempotent shards.
+              </p>
+            </article>
+
+            <article className="slice-card">
+              <span className="slice-tag">M6–M8 · PR &amp; Analytics</span>
+              <h2 className="landing-card-title">Beta-Binomial Flake Score &amp; Snapshots</h2>
+              <p className="slice-body">
+                Tracks 7/30/90-day failure rates, change-point detection, sticky PR comments, commit status policies, and monthly shard compaction.
+              </p>
+            </article>
+
+            <article className="slice-card">
+              <span className="slice-tag">M10–M12 · Governance &amp; Retry</span>
+              <h2 className="landing-card-title">Quarantine, CODEOWNERS &amp; Smart Retry</h2>
+              <p className="slice-body">
+                Enforces <code>.flakeprint/quarantine.yml</code> with expiry &amp; fingerprint guards, routes issues to CODEOWNERS, and runs <code>flakeprint retry</code>.
+              </p>
+            </article>
+
+            <article className="slice-card">
+              <span className="slice-tag">M13–M15 · CLI &amp; Stress Testing</span>
+              <h2 className="landing-card-title">Evidence Capsules &amp; Docker Stress</h2>
+              <p className="slice-body">
+                Ships <code>flakeprint</code> CLI (<code>record</code>, <code>analyze</code>, <code>quarantine</code>, <code>stress</code>, <code>doctor</code>) plus Docker matrix stress workflows.
+              </p>
+            </article>
+          </section>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="projector-shell">
       {/* Left Navigation Rail (Auto-shut / expand on hover) */}
@@ -308,6 +427,19 @@ export function App() {
                 </svg>
               </span>
               <span className="rail-label">Landing Page</span>
+            </button>
+            <button
+              type="button"
+              className="rail-btn"
+              onClick={() => setView('dark-landing')}
+              title="Dark Lime Page"
+            >
+              <span className="rail-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                  <path d="M12.5 9.5A5 5 0 0 1 6.5 3.5A5.5 5.5 0 1 0 12.5 9.5Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+                </svg>
+              </span>
+              <span className="rail-label">Dark Lime Page</span>
             </button>
             <button
               type="button"
