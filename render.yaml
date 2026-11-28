@@ -1,0 +1,25 @@
+# Render Blueprint for the Flakeprint backend (Dashboard → Blueprints → New → this repo).
+# Secrets are marked sync: false — Render asks for them; they are never stored in this file.
+services:
+  - type: web
+    name: flakeprint-backend
+    runtime: docker
+    rootDir: .
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    plan: free
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: FLAKEPRINT_API_KEYS        # name:role:sha256(key)[:scope|scope], comma separated
+        sync: false
+      - key: GITHUB_TOKEN               # fine-grained token: contents read, actions read/write (stress)
+        sync: false
+      - key: GITHUB_WEBHOOK_SECRET
+        sync: false
+      - key: ANTHROPIC_API_KEY          # optional: AI explanations
+        sync: false
+      - key: FLAKEPRINT_DB
+        value: /tmp/flakeprint.db       # free plan has no disk; history re-syncs from GitHub
+      - key: FLAKEPRINT_RETENTION_DAYS
+        value: "180"

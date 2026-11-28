@@ -283,3 +283,28 @@ export function flakeDebt(stats: TestStats[], health: (s: TestStats) => string, 
     byOwner: [...byOwner.values()].sort((a, b) => b.ciMinutesLost - a.ciMinutesLost),
   };
 }
+
+/** Observed facts, built only from recorded evidence. This part never comes from the model. */
+export function evidenceFacts(s: TestStats, health: string) {
+  const p = patternSummary(s);
+  const a = recommend(s, health);
+  const fails = s.timeline.filter((e) => e.failed).slice(-8);
+  return {
+    test: { id: s.testId, name: s.name, file: s.file },
+    health,
+    flakeRate: { shown: s.flakeRate.shown, mean: round4(s.flakeRate.mean), lower: round4(s.flakeRate.lower), upper: round4(s.flakeRate.upper), explanation: s.flakeRate.explanation },
+    executions: s.executions,
+    failures: s.failures,
+    sameCommitFlipCommits: s.flipCommits,
+    consistentlyFailingCommits: s.brokenCommits,
+    duration: { meanMs: s.duration.meanMs, p95Ms: s.duration.p95Ms, trendPct: s.duration.trendPct, timeouts: s.duration.timeouts },
+    changePoint: s.changePoint ?? null,
+    patternHeuristic: { primary: p.primary, counts: p.counts, signals: p.signals },
+    environmentBreakdown: Object.fromEntries(Object.entries(s.breakdown).map(([k, v]) => [k, Object.fromEntries(Object.entries(v).slice(0, 8).map(([kk, b]) => [kk, `${b.failures}/${b.executions}`]))])),
+    fingerprints: s.fingerprints.slice(0, 5).map((f) => ({ fingerprint: f.fingerprint, count: f.count, sample: f.sample?.slice(0, 300) ?? null })),
+    recentFailures: fails.map((e) => ({ when: e.recordedAt, sha: e.sha.slice(0, 7), run: `${e.runId}#${e.runAttempt}`, env: `${e.os}/${e.arch}${e.runnerImage ? ' ' + e.runnerImage : ''}`, durationMs: e.durationMs, message: e.message?.slice(0, 400) ?? null, link: e.links.job ?? e.links.attempt })),
+    ruleBasedRecommendation: { recommendation: a.recommendation, reasons: a.reasons },
+  };
+}
+
+const round4 = (x: number) => Math.round(x * 10_000) / 10_000;

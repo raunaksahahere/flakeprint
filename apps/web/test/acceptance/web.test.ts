@@ -84,6 +84,8 @@ beforeAll(async () => {
       SESSION_SECRET: 'acceptance-session-secret-0123456789abcdef',
       GITHUB_WEB_URL: state.baseUrl,
       GITHUB_API_URL: state.baseUrl,
+      FLAKEPRINT_BACKEND_URL: `${state.baseUrl}/backend`,
+      FLAKEPRINT_BACKEND_KEY: 'backend-test-key',
     },
     stdio: 'ignore',
     detached: true, // own process group, so teardown also stops the next-server child
@@ -310,6 +312,14 @@ describe('dashboard v2', () => {
     expect(compare).toContain('Failed attempt');
     expect(compare).toContain('Passed attempt');
     expect(compare).toContain('webhook not received');
+
+    const explain = await page(`/repos/acme/shop/tests/${idHash}/explain`);
+    expect(explain).toContain('Observed facts');
+    expect(explain).toContain('Generate explanation');
+    const asked = await page(`/repos/acme/shop/tests/${idHash}/explain?ask=1`);
+    expect(asked).toContain('AI-generated, not a diagnosis.');
+    expect(asked).toContain('Webhook arrives after the 500 ms timeout');
+    expect(asked).toContain('Evidence for demo flaky: payment webhook arrives before timeout in acme/shop.');
 
     const analytics = await page('/repos/acme/shop/analytics?period=day&split=2026-11-28');
     expect(analytics).toContain('Flaky failures per day');

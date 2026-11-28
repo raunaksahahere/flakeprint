@@ -43,3 +43,14 @@ jobs:
           results: reports/junit-*.xml
           test-outcome: ${{ steps.tests.outcome }}
           settings: suite=core
+
+  # The Render backend image builds and answers /healthz.
+  backend-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -f backend/Dockerfile -t flakeprint-backend .
+      - run: |
+          docker run -d --name fp -p 8080:8080 flakeprint-backend
+          for i in $(seq 1 20); do curl -fs localhost:8080/healthz && exit 0; sleep 1; done
+          docker logs fp; exit 1

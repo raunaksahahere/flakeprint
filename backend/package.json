@@ -1,0 +1,17 @@
+{
+  "name": "@flakeprint/backend",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "build": "node build.mjs",
+    "start": "node dist/server.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.14.0",
+    "@flakeprint/core": "workspace:*"
+  },
+  "license": "Apache-2.0"
+}
