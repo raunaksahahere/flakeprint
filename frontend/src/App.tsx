@@ -1,31 +1,39 @@
 import { useState } from 'react';
 import { ACTION_INPUTS, STATE_SPECS, type FlakeState } from './data/flakeprintData';
 
-type NavTab = 'overview' | 'findings' | 'quickstart' | 'inputs';
+type MainView = 'home' | 'rules' | 'quickstart' | 'inputs';
 
-const RUN_TIMELINE = [
-  { label: 'Attempt', num: '#1', detail: 'demo/test/checkout.test.ts failed (fp_9a4c2e1b)', badge: 'FAIL' },
-  { label: 'Attempt', num: '#2', detail: 'Same commit retry passed → Confirmed flaky', badge: 'PASS' },
-  { label: 'Attempt', num: '#3', detail: 'SessionStoreTest passed after Surefire retry', badge: 'SUSPECTED' },
-  { label: 'Attempt', num: '#4', detail: 'parser.test.ts failed once on new commit', badge: 'NEW' },
-  { label: 'Attempt', num: '#5', detail: 'auth.test.ts failed 3 consecutive runs', badge: 'BROKEN' },
-  { label: 'Attempt', num: '#6', detail: 'shard.test.ts 2/5 recovery passes', badge: 'RECOVERING' },
-  { label: 'Attempt', num: '#7', detail: '42 healthy tests verified across matrix', badge: 'HEALTHY' },
+const ATTEMPT_DAYS = [
+  { label: 'Run', num: '#1', tip: 'checkout.test.ts failed (fp_9a4c2e1b)', h1: 54, h2: 32, c1: '#b8ce48', c2: '#f26419' },
+  { label: 'Run', num: '#2', tip: 'checkout.test.ts passed on retry -> Flaky', h1: 38, h2: 68, c1: '#f3b3eb', c2: '#b8ce48' },
+  { label: 'Run', num: '#3', tip: 'FAIL -> PASS · checkout.test.ts', h1: 72, h2: 36, c1: 'striped', c2: '#f3b3eb' },
+  { label: 'Run', num: '#4', tip: 'SessionStoreTest intra-run retry', h1: 48, h2: 44, c1: '#b8ce48', c2: '#f26419' },
+  { label: 'Run', num: '#5', tip: 'auth.test.ts 3rd consecutive failure', h1: 60, h2: 28, c1: '#f26419', c2: '#b8ce48' },
 ];
 
 export function App() {
-  const [activeTab, setActiveTab] = useState<NavTab>('overview');
-  const [selectedState, setSelectedState] = useState<FlakeState>('confirmed-flaky');
-  const [selectedRunIdx, setSelectedRunIdx] = useState(1);
+  const [view, setView] = useState<MainView>('home');
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState<'all' | FlakeState>('all');
+  const [expandedId, setExpandedId] = useState<FlakeState | null>('confirmed-flaky');
+  const [activeDayIdx, setActiveDayIdx] = useState(2);
 
-  // Quickstart YAML builder state
+  // Quickstart YAML state
   const [resultsGlob, setResultsGlob] = useState('**/junit*.xml');
   const [mode, setMode] = useState<'both' | 'record' | 'analyze'>('both');
   const [dataBranch, setDataBranch] = useState('flakeprint-data');
   const [copied, setCopied] = useState(false);
 
-  const activeFinding = STATE_SPECS.find((s) => s.id === selectedState) ?? STATE_SPECS[0];
-  const activeRun = RUN_TIMELINE[selectedRunIdx] ?? RUN_TIMELINE[1];
+  const filteredFindings = STATE_SPECS.filter((s) => {
+    const matchesFilter = filter === 'all' || s.id === filter;
+    const q = search.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      s.sampleTest.name.toLowerCase().includes(q) ||
+      s.sampleTest.settingsKey.toLowerCase().includes(q) ||
+      s.label.toLowerCase().includes(q);
+    return matchesFilter && matchesSearch;
+  });
 
   const yamlSnippet = [
     'permissions:',
@@ -57,401 +65,358 @@ export function App() {
   }
 
   return (
-    <div className="app-shell">
-      <aside className="sidebar">
-        <div className="sidebar-top">
-          <div className="workspace-pill">
-            <div className="workspace-avatar">FP</div>
-            <div className="workspace-meta">
-              <div className="workspace-name">Flakeprint</div>
-              <div className="workspace-sub">flakeprint-data · v0.x</div>
+    <div className="projector-shell">
+      {/* Left Navigation Rail */}
+      <aside className="left-rail">
+        <div>
+          <div className="brand-row">
+            <div className="brand-cube" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+                <circle cx="5" cy="5" r="2" fill="#FFFFFF" />
+                <circle cx="13" cy="5" r="2" fill="#FFFFFF" />
+                <circle cx="5" cy="13" r="2" fill="#FFFFFF" />
+                <circle cx="13" cy="13" r="2" fill="#FFFFFF" />
+              </svg>
             </div>
+            <span className="brand-name">Flakeprint</span>
           </div>
 
-          <nav className="nav-group" aria-label="Dashboard navigation">
+          <nav className="rail-nav" aria-label="Primary">
             <button
               type="button"
-              className={`nav-item${activeTab === 'overview' ? ' active' : ''}`}
-              onClick={() => setActiveTab('overview')}
+              className={`rail-btn${view === 'home' ? ' active' : ''}`}
+              onClick={() => setView('home')}
             >
-              <span>Overview</span>
+              <span>Home</span>
             </button>
             <button
               type="button"
-              className={`nav-item${activeTab === 'findings' ? ' active' : ''}`}
-              onClick={() => setActiveTab('findings')}
+              className={`rail-btn${view === 'rules' ? ' active' : ''}`}
+              onClick={() => setView('rules')}
             >
-              <span>Decision Rules &amp; Findings</span>
+              <span>Decision Rules</span>
             </button>
             <button
               type="button"
-              className={`nav-item${activeTab === 'quickstart' ? ' active' : ''}`}
-              onClick={() => setActiveTab('quickstart')}
+              className={`rail-btn${view === 'quickstart' ? ' active' : ''}`}
+              onClick={() => setView('quickstart')}
             >
-              <span>Workflow Quickstart</span>
+              <span>Quickstart YAML</span>
             </button>
             <button
               type="button"
-              className={`nav-item${activeTab === 'inputs' ? ' active' : ''}`}
-              onClick={() => setActiveTab('inputs')}
+              className={`rail-btn${view === 'inputs' ? ' active' : ''}`}
+              onClick={() => setView('inputs')}
             >
-              <span>Action Inputs (14)</span>
+              <span>Action Inputs</span>
             </button>
           </nav>
 
-          <div>
-            <div className="sidebar-section-head">
-              <span>Tracked Contexts</span>
+          <div className="spaces-block">
+            <div className="spaces-head">
+              <span>Workflows</span>
+              <span>+</span>
             </div>
-            <div className="nav-group">
-              <div className="nav-item" style={{ cursor: 'default' }}>
-                <span className="suite-dot" style={{ background: '#6c5ce7' }} />
-                <span>ci.yml · unit</span>
-              </div>
-              <div className="nav-item" style={{ cursor: 'default' }}>
-                <span className="suite-dot" style={{ background: '#14b8a6' }} />
-                <span>ci.yml · e2e</span>
-              </div>
-              <div className="nav-item" style={{ cursor: 'default' }}>
-                <span className="suite-dot" style={{ background: '#f59e0b' }} />
-                <span>flakeprint-demo.yml</span>
-              </div>
+            <div className="space-highlight">
+              <span>ci.yml</span>
+              <span>^</span>
+            </div>
+            <div className="space-sub">
+              <span className="dot" style={{ background: '#b8ce48' }} />
+              <span>unit</span>
+            </div>
+            <div className="space-sub">
+              <span className="dot" style={{ background: '#f26419' }} />
+              <span>e2e</span>
+            </div>
+            <div className="space-sub">
+              <span className="dot" style={{ background: '#f3b3eb' }} />
+              <span>acceptance</span>
+            </div>
+            <div className="space-sub" style={{ paddingLeft: '14px', marginTop: '6px' }}>
+              <span>flakeprint-data</span>
+            </div>
+            <div className="space-sub" style={{ paddingLeft: '14px' }}>
+              <span>flakeprint-demo.yml</span>
             </div>
           </div>
         </div>
 
-        <div className="sidebar-promo">
-          <div className="promo-title">Zero-infra GitHub Action</div>
-          <p className="promo-desc">
-            History stays on your <code>flakeprint-data</code> branch as gzip NDJSON shards. No external database required.
-          </p>
-          <button
-            type="button"
-            className="promo-btn"
-            onClick={() => setActiveTab('quickstart')}
-          >
-            Configure Action YAML
-          </button>
-        </div>
+        <button
+          type="button"
+          className="new-space-btn"
+          onClick={() => setView('quickstart')}
+        >
+          + Add Workflow
+        </button>
       </aside>
 
-      <main className="main-area">
-        <header className="hero-header">
-          <div className="hero-date">GitHub Actions · Same-Commit Flaky Test Detection</div>
-          <h1 className="hero-title">Flakeprint Workspace</h1>
-          <div className="hero-row">
-            <p className="hero-gradient-sub">
-              Tests that fail, then pass on unchanged code.
-            </p>
-            <div className="action-pills">
-              <button
-                type="button"
-                className="pill-btn primary"
-                onClick={() => setActiveTab('quickstart')}
-              >
-                Add to Workflow
-              </button>
-              <button
-                type="button"
-                className="pill-btn"
-                onClick={() => setActiveTab('findings')}
-              >
-                Inspect 5 States
-              </button>
-              <button
-                type="button"
-                className="pill-btn"
-                onClick={() => setActiveTab('inputs')}
-              >
-                Action Inputs
-              </button>
-              <a
-                className="pill-btn"
-                href="https://github.com/raunaksahahere/flakeprint"
-                target="_blank"
-                rel="noreferrer"
-              >
-                GitHub Repo
-              </a>
+      {/* Center Warm Stone Canvas */}
+      <main className="center-canvas">
+        <div className="top-utility">
+          <div className="search-pill">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <circle cx="7" cy="7" r="5" stroke="#72757e" strokeWidth="1.5" />
+              <path d="M11 11L14 14" stroke="#72757e" strokeWidth="1.5" strokeLinecap="round" />
+            </svg>
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search tests, settingsKey, or state..."
+              aria-label="Search sample findings"
+            />
+          </div>
+
+          <a
+            className="repo-chip"
+            href="https://github.com/raunaksahahere/flakeprint"
+            target="_blank"
+            rel="noreferrer"
+          >
+            <span>raunaksahahere/flakeprint</span>
+          </a>
+        </div>
+
+        <div className="greeting-row">
+          <div>
+            <h1 className="greeting-title">Flakeprint Overview</h1>
+            <div className="greeting-sub">
+              Tests that fail, then pass on unchanged code · Branch: <code>flakeprint-data</code>
             </div>
           </div>
-        </header>
 
-        {(activeTab === 'overview' || activeTab === 'findings') && (
-          <div className="bento-grid">
-            <div className="bento-col">
-              <section className="card card-elevated" aria-label="Sample Findings">
-                <div className="card-head">
-                  <div className="card-title-wrap">
-                    <h2 className="card-title">Same-Commit Findings</h2>
-                    <span className="card-sub-badge">Sample run</span>
-                  </div>
-                  <span className="tabular" style={{ fontSize: '12px', color: 'var(--ink-secondary)' }}>
-                    9 attempts compared
-                  </span>
+          <div className="quick-counters">
+            <div className="counter-item">
+              <span className="counter-arrow">↗</span>
+              <span>
+                Shards<span className="counter-sup">(9)</span>
+              </span>
+            </div>
+            <div className="counter-item">
+              <span className="counter-arrow">↗</span>
+              <span>
+                Tests<span className="counter-sup">(47)</span>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {(view === 'home' || view === 'rules') && (
+          <>
+            <h2 className="block-title">
+              Same-Commit Flakes<span className="block-sup">(2)</span>
+            </h2>
+            <div className="cards-3">
+              <button
+                type="button"
+                className={`metric-card${expandedId === 'confirmed-flaky' ? ' selected' : ''}`}
+                onClick={() => setExpandedId('confirmed-flaky')}
+              >
+                <div className="card-kicker">Confirmed flaky · Sample run</div>
+                <div className="card-main-row">
+                  <div className="card-name">checkout.test.ts</div>
+                  <div className="card-big-num tabular">50%</div>
                 </div>
+                <div className="card-foot-pill tabular">FAIL #1 → PASS #2</div>
+              </button>
 
-                {STATE_SPECS.map((spec) => {
-                  const isSelected = spec.id === selectedState;
-                  const pillClass =
-                    spec.id === 'confirmed-flaky'
-                      ? 'pill-confirmed'
-                      : spec.id === 'suspected-flaky'
-                        ? 'pill-suspected'
-                        : spec.id === 'broken'
-                          ? 'pill-broken'
-                          : spec.id === 'new-failure'
-                            ? 'pill-new'
-                            : 'pill-recovering';
+              <button
+                type="button"
+                className={`metric-card lime${expandedId === 'suspected-flaky' ? ' selected' : ''}`}
+                onClick={() => setExpandedId('suspected-flaky')}
+              >
+                <div className="card-kicker">Suspected flaky · Surefire</div>
+                <div className="card-main-row">
+                  <div className="card-name">SessionStoreTest</div>
+                  <div className="card-big-num tabular">1×</div>
+                </div>
+                <div className="card-foot-pill tabular">Intra-run retry</div>
+              </button>
 
-                  return (
-                    <div key={spec.id} className="state-group">
-                      <div className="group-header">
-                        <span className={`group-pill ${pillClass}`}>{spec.label}</span>
-                        <span style={{ fontSize: '11.5px', color: 'var(--ink-tertiary)' }}>
-                          {spec.sampleTest.evidence.length} evidence
-                        </span>
-                      </div>
-                      <div
-                        role="button"
-                        tabIndex={0}
-                        className={`finding-row${isSelected ? ' selected' : ''}`}
-                        onClick={() => setSelectedState(spec.id)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') setSelectedState(spec.id);
-                        }}
-                      >
-                        <div style={{ minWidth: 0 }}>
-                          <div className="finding-name">{spec.sampleTest.name}</div>
-                          <div className="finding-file">
-                            <code>{spec.sampleTest.settingsKey}</code>
-                          </div>
+              <button
+                type="button"
+                className="metric-card dashed"
+                onClick={() => setView('quickstart')}
+              >
+                <span style={{ fontSize: '20px', lineHeight: 1 }}>+</span>
+                <span style={{ fontSize: '13px', fontWeight: 600 }}>Add Workflow</span>
+              </button>
+            </div>
+
+            <h2 className="block-title">
+              Tracked States<span className="block-sup">(3)</span>
+            </h2>
+            <div className="cards-3">
+              <button
+                type="button"
+                className={`metric-card pink${expandedId === 'new-failure' ? ' selected' : ''}`}
+                onClick={() => setExpandedId('new-failure')}
+              >
+                <div className="card-kicker">New failure</div>
+                <div className="card-main-row">
+                  <div className="card-name">parser.test.ts</div>
+                  <div className="card-big-num tabular">1×</div>
+                </div>
+                <div className="card-foot-pill tabular">Needs re-run</div>
+              </button>
+
+              <button
+                type="button"
+                className={`metric-card${expandedId === 'broken' ? ' selected' : ''}`}
+                onClick={() => setExpandedId('broken')}
+              >
+                <div className="card-kicker">Broken</div>
+                <div className="card-main-row">
+                  <div className="card-name">auth.test.ts</div>
+                  <div className="card-big-num tabular">3×</div>
+                </div>
+                <div className="card-foot-pill tabular">broken-min-runs: 2</div>
+              </button>
+
+              <button
+                type="button"
+                className={`metric-card${expandedId === 'recovering' ? ' selected' : ''}`}
+                onClick={() => setExpandedId('recovering')}
+              >
+                <div className="card-kicker">Recovering</div>
+                <div className="card-main-row">
+                  <div className="card-name">shard.test.ts</div>
+                  <div className="card-big-num tabular">2/5</div>
+                </div>
+                <div className="card-foot-pill tabular">recovery-runs: 5</div>
+              </button>
+            </div>
+
+            <div className="work-head">
+              <h2 className="block-title" style={{ margin: 0 }}>
+                Commit Findings<span className="block-sup">({filteredFindings.length})</span>
+              </h2>
+              <div className="tab-pills">
+                <button
+                  type="button"
+                  className={`tab-pill${filter === 'all' ? ' active' : ''}`}
+                  onClick={() => setFilter('all')}
+                >
+                  <span>All</span>
+                  <span className="count-badge tabular">{STATE_SPECS.length}</span>
+                </button>
+                {STATE_SPECS.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    className={`tab-pill${filter === s.id ? ' active' : ''}`}
+                    onClick={() => setFilter(s.id)}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="work-list">
+              {filteredFindings.map((spec) => {
+                const isOpen = expandedId === spec.id;
+                return (
+                  <div
+                    key={spec.id}
+                    role="button"
+                    tabIndex={0}
+                    className={`work-row${isOpen ? ' open' : ''}`}
+                    onClick={() => setExpandedId(isOpen ? null : spec.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        setExpandedId(isOpen ? null : spec.id);
+                      }
+                    }}
+                  >
+                    <div className="work-row-top">
+                      <div>
+                        <div className="work-path">
+                          {spec.label} · <code>{spec.sampleTest.settingsKey}</code>
                         </div>
-                        <span
-                          className={`confidence-chip ${
-                            spec.sampleTest.confidence === 'high' ? 'conf-high' : 'conf-medium'
-                          }`}
-                        >
-                          {spec.sampleTest.confidence}
-                        </span>
-                        <span className="run-meta tabular">
-                          {spec.sampleTest.evidence.map((e) => `${e.outcome} #${e.runAttempt}`).join(' · ')}
-                        </span>
+                        <div className="work-title">{spec.sampleTest.name}</div>
                       </div>
+                      <span className="work-meta tabular">
+                        {spec.sampleTest.evidence.length} runs
+                      </span>
+                      <span className="work-meta">
+                        <code>{spec.sampleTest.evidence[0]?.sha}</code>
+                      </span>
                     </div>
-                  );
-                })}
 
-                <div className="evidence-box">
-                  <div className="evidence-title">
-                    Selected Rule · {activeFinding.label} ({activeFinding.id})
+                    {isOpen && (
+                      <div className="evidence-expand">
+                        <div style={{ fontSize: '12.5px', color: 'var(--ink-muted)' }}>
+                          {spec.sampleTest.explanation}
+                        </div>
+                        <table className="ev-table">
+                          <thead>
+                            <tr>
+                              <th>Outcome</th>
+                              <th>Run / Attempt</th>
+                              <th>Relation</th>
+                              <th>Commit</th>
+                              <th>Fingerprint</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {spec.sampleTest.evidence.map((ev, i) => (
+                              <tr key={`${ev.runId}-${ev.runAttempt}-${i}`}>
+                                <td>
+                                  <strong>{ev.outcome}</strong>
+                                </td>
+                                <td className="tabular">
+                                  run {ev.runId} #{ev.runAttempt}
+                                </td>
+                                <td>{ev.relation}</td>
+                                <td>
+                                  <code>{ev.sha}</code>
+                                </td>
+                                <td>
+                                  <code>{ev.fingerprint}</code>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
                   </div>
-                  <p className="evidence-desc">{activeFinding.sampleTest.explanation}</p>
-                  <table className="mini-table">
-                    <thead>
-                      <tr>
-                        <th>Outcome</th>
-                        <th>Run / Attempt</th>
-                        <th>Relation</th>
-                        <th>Commit</th>
-                        <th>Fingerprint</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {activeFinding.sampleTest.evidence.map((ev, i) => (
-                        <tr key={`${ev.runId}-${ev.runAttempt}-${i}`}>
-                          <td>
-                            <strong>{ev.outcome}</strong>
-                          </td>
-                          <td className="tabular">
-                            run {ev.runId} #{ev.runAttempt}
-                          </td>
-                          <td>{ev.relation}</td>
-                          <td>
-                            <code>{ev.sha}</code>
-                          </td>
-                          <td>
-                            <code>{ev.fingerprint}</code>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </section>
-
-              <section className="card" aria-label="Sample Commit Health">
-                <div className="card-head">
-                  <h2 className="card-title">Commit Health &amp; Thresholds</h2>
-                  <span className="card-sub-badge">Sample counts</span>
-                </div>
-
-                <div className="goal-row">
-                  <div>
-                    <div className="goal-title">Healthy tests on commit</div>
-                    <div className="goal-sub">42 healthy of 47 total tests</div>
-                  </div>
-                  <div className="bar-track">
-                    <div className="bar-fill" style={{ width: '89%', background: '#14b8a6' }} />
-                  </div>
-                  <div className="goal-pct tabular">89%</div>
-                </div>
-
-                <div className="goal-row">
-                  <div>
-                    <div className="goal-title">Recovery streak progress</div>
-                    <div className="goal-sub">2 of 5 consecutive passes (recovery-runs: 5)</div>
-                  </div>
-                  <div className="bar-track">
-                    <div className="bar-fill" style={{ width: '40%', background: '#f59e0b' }} />
-                  </div>
-                  <div className="goal-pct tabular">40%</div>
-                </div>
-
-                <div className="goal-row">
-                  <div>
-                    <div className="goal-title">Same-settings comparison coverage</div>
-                    <div className="goal-sub">Matrix &amp; OS legs isolated by settingsKey</div>
-                  </div>
-                  <div className="bar-track">
-                    <div className="bar-fill" style={{ width: '100%', background: '#6c5ce7' }} />
-                  </div>
-                  <div className="goal-pct tabular">100%</div>
-                </div>
-              </section>
+                );
+              })}
             </div>
-
-            <div className="bento-col">
-              <section className="card" aria-label="Monorepo Packages">
-                <div className="card-head">
-                  <h2 className="card-title">Repository Modules</h2>
-                  <span style={{ fontSize: '12px', color: 'var(--ink-tertiary)' }}>Monorepo</span>
-                </div>
-                <div className="projects-grid">
-                  <button type="button" className="project-tile" onClick={() => setActiveTab('findings')}>
-                    <div className="project-icon" style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}>
-                      C
-                    </div>
-                    <div>
-                      <div className="project-name">packages/core</div>
-                      <div className="project-sub">Parser &amp; classifier</div>
-                    </div>
-                  </button>
-                  <button type="button" className="project-tile" onClick={() => setActiveTab('quickstart')}>
-                    <div className="project-icon" style={{ background: 'linear-gradient(135deg, #14b8a6, #0d9488)' }}>
-                      A
-                    </div>
-                    <div>
-                      <div className="project-name">packages/action</div>
-                      <div className="project-sub">GitHub Action bundle</div>
-                    </div>
-                  </button>
-                  <button type="button" className="project-tile" onClick={() => setActiveTab('overview')}>
-                    <div className="project-icon" style={{ background: 'linear-gradient(135deg, #a855f7, #ec4899)' }}>
-                      W
-                    </div>
-                    <div>
-                      <div className="project-name">apps/web</div>
-                      <div className="project-sub">Next.js dashboard</div>
-                    </div>
-                  </button>
-                  <button type="button" className="project-tile" onClick={() => setActiveTab('inputs')}>
-                    <div className="project-icon" style={{ background: 'linear-gradient(135deg, #3b82f6, #6366f1)' }}>
-                      D
-                    </div>
-                    <div>
-                      <div className="project-name">demo/</div>
-                      <div className="project-sub">Deterministic suite</div>
-                    </div>
-                  </button>
-                </div>
-              </section>
-
-              <section className="card" aria-label="Attempt Timeline">
-                <div className="card-head">
-                  <h2 className="card-title">Attempt Timeline</h2>
-                  <span className="card-sub-badge">Sample</span>
-                </div>
-                <div className="timeline-strip">
-                  {RUN_TIMELINE.map((item, idx) => (
-                    <button
-                      key={item.num}
-                      type="button"
-                      className={`day-pill${selectedRunIdx === idx ? ' active' : ''}`}
-                      onClick={() => setSelectedRunIdx(idx)}
-                    >
-                      <div className="day-k">{item.label}</div>
-                      <div className="day-v tabular">{item.num}</div>
-                    </button>
-                  ))}
-                </div>
-                <div className="timeline-detail">
-                  <div>
-                    <div style={{ fontWeight: 600, fontSize: '13px' }}>{activeRun.detail}</div>
-                    <div style={{ fontSize: '11.5px', color: 'var(--ink-secondary)', marginTop: '2px' }}>
-                      Shard: <code>runs/YYYY/MM/&lt;sha&gt;/&lt;run_id&gt;-&lt;attempt&gt;-&lt;jobKey&gt;.ndjson.gz</code>
-                    </div>
-                  </div>
-                  <span className="card-sub-badge">{activeRun.badge}</span>
-                </div>
-              </section>
-
-              <section className="card" aria-label="Privacy & Security">
-                <div className="card-head">
-                  <h2 className="card-title">Privacy &amp; Security</h2>
-                </div>
-                <div className="check-row">
-                  <span>Secrets redacted and error text truncated before storage</span>
-                  <span className="card-sub-badge">Active</span>
-                </div>
-                <div className="check-row">
-                  <span>Git token passed via env HTTP header, never in URLs</span>
-                  <span className="card-sub-badge">Active</span>
-                </div>
-                <div className="check-row">
-                  <span>Pull requests from forks run read-only</span>
-                  <span className="card-sub-badge">Active</span>
-                </div>
-                <div className="check-row">
-                  <span>Read-only GitHub App (Actions, Contents, Metadata)</span>
-                  <span className="card-sub-badge">Active</span>
-                </div>
-              </section>
-            </div>
-          </div>
+          </>
         )}
 
-        {activeTab === 'quickstart' && (
-          <section className="card card-elevated yaml-card" aria-label="Workflow Quickstart">
-            <div className="card-head">
-              <div className="card-title-wrap">
-                <h2 className="card-title">Add Flakeprint to GitHub Actions</h2>
-                <span className="card-sub-badge">raunaksahahere/flakeprint@v0</span>
-              </div>
-              <button type="button" className="pill-btn primary" onClick={copyYaml}>
+        {view === 'quickstart' && (
+          <section className="panel-white">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h2 className="block-title" style={{ margin: 0 }}>
+                Add Flakeprint to GitHub Actions
+              </h2>
+              <button type="button" className="tab-pill active" onClick={copyYaml}>
                 {copied ? 'Copied YAML' : 'Copy YAML'}
               </button>
             </div>
-
             <div className="yaml-grid">
               <div>
                 <div className="field-group">
-                  <label className="field-label" htmlFor="p-results">
+                  <label className="field-label" htmlFor="pr-results">
                     JUnit XML glob (results)
                   </label>
                   <input
-                    id="p-results"
+                    id="pr-results"
                     className="field-input"
                     value={resultsGlob}
                     onChange={(e) => setResultsGlob(e.target.value)}
                   />
                 </div>
                 <div className="field-group">
-                  <label className="field-label" htmlFor="p-mode">
+                  <label className="field-label" htmlFor="pr-mode">
                     Mode
                   </label>
                   <select
-                    id="p-mode"
+                    id="pr-mode"
                     className="field-select"
                     value={mode}
                     onChange={(e) => setMode(e.target.value as 'both' | 'record' | 'analyze')}
@@ -462,11 +427,11 @@ export function App() {
                   </select>
                 </div>
                 <div className="field-group">
-                  <label className="field-label" htmlFor="p-branch">
+                  <label className="field-label" htmlFor="pr-branch">
                     Data branch
                   </label>
                   <input
-                    id="p-branch"
+                    id="pr-branch"
                     className="field-input"
                     value={dataBranch}
                     onChange={(e) => setDataBranch(e.target.value)}
@@ -480,13 +445,10 @@ export function App() {
           </section>
         )}
 
-        {activeTab === 'inputs' && (
-          <section className="card card-elevated" aria-label="Action Inputs">
-            <div className="card-head">
-              <h2 className="card-title">Action Inputs Reference</h2>
-              <span className="card-sub-badge">14 inputs</span>
-            </div>
-            <table className="mini-table">
+        {view === 'inputs' && (
+          <section className="panel-white">
+            <h2 className="block-title">Action Inputs (14)</h2>
+            <table className="ev-table">
               <thead>
                 <tr>
                   <th>Input</th>
@@ -511,6 +473,106 @@ export function App() {
           </section>
         )}
       </main>
+
+      {/* Right Statistics & Activity Rail */}
+      <aside className="right-rail">
+        <div className="right-tabs">
+          <button type="button" className="right-tab" onClick={() => setView('rules')}>
+            Rules
+          </button>
+          <button type="button" className="right-tab" onClick={() => setView('inputs')}>
+            Inputs 14
+          </button>
+          <button type="button" className="right-tab active" onClick={() => setView('home')}>
+            Statistics
+          </button>
+        </div>
+
+        <div className="stat-card lime">
+          <div className="stat-left">
+            <svg width="46" height="30" viewBox="0 0 46 30" fill="none" aria-hidden="true">
+              <path
+                d="M2 22L9 8L17 20L25 10L33 24L43 6"
+                stroke="#161a1d"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            <div>
+              <div className="stat-label">Healthy rate</div>
+              <div className="stat-sub tabular">89% (42/47)</div>
+            </div>
+          </div>
+          <span className="stat-delta tabular">+3%</span>
+        </div>
+
+        <div className="stat-card pink">
+          <div className="stat-left">
+            <svg width="46" height="46" viewBox="0 0 46 46" fill="none" aria-hidden="true">
+              <circle cx="23" cy="23" r="17" stroke="rgba(22,26,29,0.2)" strokeWidth="6" strokeDasharray="3 3" />
+              <circle cx="23" cy="23" r="17" stroke="#161a1d" strokeWidth="6" strokeDasharray="44 64" strokeLinecap="butt" />
+            </svg>
+            <div>
+              <div className="stat-label">Recovery streak</div>
+              <div className="stat-sub tabular">40% (2/5 runs)</div>
+            </div>
+          </div>
+          <span className="stat-delta tabular">+7%</span>
+        </div>
+
+        <div className="activity-box">
+          <div className="activity-head">
+            <span style={{ fontSize: '16px', fontWeight: 600 }}>Attempt activity</span>
+            <span style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>Sample runs</span>
+          </div>
+
+          <div className="days-row">
+            {ATTEMPT_DAYS.map((d, idx) => (
+              <button
+                key={d.num}
+                type="button"
+                className={`day-btn${activeDayIdx === idx ? ' active' : ''}`}
+                onClick={() => setActiveDayIdx(idx)}
+              >
+                <div className="day-k">{d.label}</div>
+                <div className="day-v tabular">{d.num}</div>
+              </button>
+            ))}
+          </div>
+
+          <div className="bars-stage">
+            <div className="chart-tooltip">{ATTEMPT_DAYS[activeDayIdx].tip}</div>
+            {ATTEMPT_DAYS.map((d, idx) => (
+              <div key={d.num} className="bar-col">
+                <div
+                  className={`bar-seg${d.c1 === 'striped' ? ' bar-striped' : ''}`}
+                  style={{
+                    height: `${d.h1}px`,
+                    background: d.c1 === 'striped' ? undefined : d.c1,
+                    opacity: activeDayIdx === idx ? 1 : 0.72,
+                  }}
+                />
+                <div
+                  className="bar-seg"
+                  style={{
+                    height: `${d.h2}px`,
+                    background: d.c2,
+                    opacity: activeDayIdx === idx ? 1 : 0.72,
+                  }}
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div style={{ marginTop: 'auto', paddingTop: '8px' }}>
+          <div style={{ fontSize: '13px', fontWeight: 600 }}>Attempts compared:</div>
+          <div className="tabular" style={{ fontSize: '13px', color: 'var(--ink-muted)' }}>
+            9 shards on flakeprint-data
+          </div>
+        </div>
+      </aside>
     </div>
   );
 }
