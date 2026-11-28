@@ -11,7 +11,7 @@ Rules for every session:
 - Ask before publishing to new places or enabling paid services.
 - Hosting (Vercel) is deferred: the owner will do it later.
 
-**Overall: M1 ✅ · M2 ✅ · M3 ✅ · M4 ✅ · M5 ✅ locally; hosted deployment deferred by the owner. Remaining roadmap: M6–M15 (see "Remaining roadmap").**
+**Overall: M1–M5 ✅ · M6–M12 ✅ · M13 🟡 · M14 🟡 · M15 🟡 — released v0.2.0 and v0.3.0. See session 3 log for what is left.**
 
 ## Milestone checklist
 
@@ -269,3 +269,23 @@ Other changes:
 1. Hosting: register the GitHub App and deploy `apps/web` to Vercel (see "Owner setup"). Then sign in for real and open the demo run page for run 46120747799.
 2. When ready, list on Marketplace by following RELEASING.md.
 3. Optional: set the repo description and topics on GitHub (e.g. `github-actions`, `flaky-tests`, `testing`, `ci`).
+
+### Session 3, 2026-11-28: M6–M15 (v0.2.0, v0.3.0)
+
+Done (all in `pnpm check`: core 159, action 29 unit + 8 e2e, cli 6, web 12 unit + 9 acceptance):
+- M6 sticky PR comment, `flakeprint` commit status (off/warn/block), comment preview, merge_group context.
+- M7 Beta-Binomial flake rate, windows, breakdowns, change points, impact ranking; `docs/simulation.md`.
+- M8 monthly snapshots, retention, deletion + squash, partial clone, rename following, API backoff, `/api/health`; `docs/storage.md`.
+- M9 dashboard v2 (overview, test lists, per-test page, compare, analytics, flake debt, setup wizard, CSV/JSON export, theme toggle).
+- M10 quarantine file, enforce/report, fingerprint guard, expiry escalation, `quarantine-propose` PRs, pytest plugin.
+- M11 CODEOWNERS, issues (+Projects), weekly digest, badge.json, Slack/Teams/Discord/webhook notifications.
+- M12 `flakeprint retry` (keeps original failures as flakyFailure).
+- M13 (part) evidence capsules, reviewer assistant, pattern categories, attempt comparison, flake debt, verified recovery.
+- M14 (part) CLI (record/analyze/preview/report/quarantine/retry/stress/doctor/init/config/uninstall), `.flakeprint.yml` + `docs/configuration.md`, setup wizard, `flakeprint stress` (Docker images × env × CPU; verified with node:22/24-alpine), reusable `stress.yml` workflow.
+- M15 (part) CTRF, go test -json, TRX, NUnit, xUnit, TestNG, Cucumber, Robot, Mocha formats; GitLab/Jenkins/CircleCI/Buildkite/Azure/Bitbucket detection; flake-risk prediction.
+
+Not done yet (next session):
+1. `backend/` for Render (owner asked: separate folder with `render.yaml` + `Dockerfile`): ingest/analysis API, GitHub webhook ingestion (HMAC + idempotent deliveries), dispatching `stress.yml`, optional AI explanation (Claude API, `claude-opus-5-5`, clearly separated from facts), Jira/Linear issue creation, REST API, org analytics, API-key roles + audit log, self-hosted guide.
+2. Dashboard `/tests/[id]/explain` page (linked from the per-test page; currently 404) and a REST API route.
+3. Create public repo `raunaksahahere/flakeprint-demo` using `@v0` (owner approved) and run it.
+4. Release v0.4.0 with the above; owner: Render deploy, Vercel, Marketplace.
