@@ -91,15 +91,18 @@ pre {
 
 .left-rail .rail-label {
   opacity: 0;
+  max-width: 0;
+  overflow: hidden;
   white-space: nowrap;
-  transition: opacity 160ms ease;
+  transition: opacity 160ms ease, max-width 220ms ease;
   pointer-events: none;
 }
 
 .left-rail:hover .rail-label,
 .left-rail:focus-within .rail-label {
   opacity: 1;
-  transition: opacity 200ms ease 60ms;
+  max-width: 160px;
+  transition: opacity 200ms ease 60ms, max-width 220ms ease;
   pointer-events: auto;
 }
 
@@ -235,7 +238,8 @@ pre {
 
 .new-space-btn {
   width: 100%;
-  padding: 12px 16px;
+  height: 42px;
+  padding: 0 12px;
   border-radius: var(--radius-pill);
   border: none;
   background: var(--ink);
@@ -243,6 +247,16 @@ pre {
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  transition: gap 200ms ease;
+}
+
+.left-rail:hover .new-space-btn,
+.left-rail:focus-within .new-space-btn {
+  gap: 8px;
 }
 
 /* Center Stone Canvas */

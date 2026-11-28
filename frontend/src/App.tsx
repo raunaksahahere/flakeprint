@@ -13,7 +13,7 @@ const ATTEMPT_DAYS = [
 
 export function App() {
   const [view, setView] = useState<MainView>('home');
-  const [selectedProjectId, setSelectedProjectId] = useState<string>(PROJECTS[0].id);
+  const [openedProjectId, setOpenedProjectId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | FlakeState>('all');
   const [expandedId, setExpandedId] = useState<FlakeState | null>('confirmed-flaky');
@@ -25,7 +25,7 @@ export function App() {
   const [dataBranch, setDataBranch] = useState('flakeprint-data');
   const [copied, setCopied] = useState(false);
 
-  const activeProject = PROJECTS.find((p) => p.id === selectedProjectId) ?? PROJECTS[0];
+  const activeProject = PROJECTS.find((p) => p.id === openedProjectId) ?? PROJECTS[0];
 
   const filteredProjects = PROJECTS.filter((p) => {
     const q = search.trim().toLowerCase();
@@ -73,8 +73,13 @@ export function App() {
   }
 
   function openProjectOverview(projectId: string) {
-    setSelectedProjectId(projectId);
+    setOpenedProjectId(projectId);
     setView('project');
+  }
+
+  function goBackToHome() {
+    setOpenedProjectId(null);
+    setView('home');
   }
 
   if (view === 'landing') {
@@ -235,22 +240,24 @@ export function App() {
               </span>
               <span className="rail-label">Home</span>
             </button>
-            <button
-              type="button"
-              className={`rail-btn${view === 'project' ? ' active' : ''}`}
-              onClick={() => setView('project')}
-              title="Project Overview"
-            >
-              <span className="rail-icon" aria-hidden="true">
-                <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                  <rect x="2" y="2" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.5" />
-                  <rect x="9" y="2" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.5" />
-                  <rect x="2" y="9" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.5" />
-                  <rect x="9" y="9" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.5" />
-                </svg>
-              </span>
-              <span className="rail-label">Project Overview</span>
-            </button>
+            {openedProjectId !== null && (
+              <button
+                type="button"
+                className={`rail-btn${view === 'project' ? ' active' : ''}`}
+                onClick={() => setView('project')}
+                title="Project Overview"
+              >
+                <span className="rail-icon" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                    <rect x="2" y="2" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.5" />
+                    <rect x="9" y="2" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.5" />
+                    <rect x="2" y="9" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.5" />
+                    <rect x="9" y="9" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.5" />
+                  </svg>
+                </span>
+                <span className="rail-label">Project Overview</span>
+              </button>
+            )}
             <button
               type="button"
               className="rail-btn"
@@ -325,9 +332,12 @@ export function App() {
           className="new-space-btn"
           onClick={() => setView('quickstart')}
           title="Add Workflow"
-          style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', padding: '12px' }}
         >
-          <span>+</span>
+          <span className="rail-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <path d="M8 3V13M3 8H13" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+          </span>
           <span className="rail-label">Add Workflow</span>
         </button>
       </aside>
@@ -446,8 +456,19 @@ export function App() {
           </>
         )}
 
-        {view === 'project' && (
+        {view === 'project' && openedProjectId !== null && (
           <>
+            <div style={{ marginBottom: '12px' }}>
+              <button
+                type="button"
+                className="tab-pill"
+                style={{ background: 'var(--bg-white)', border: '1px solid var(--border)', color: 'var(--ink)' }}
+                onClick={goBackToHome}
+              >
+                ← Back to Projects
+              </button>
+            </div>
+
             <div className="greeting-row">
               <div>
                 <h1 className="greeting-title">{activeProject.name} Overview</h1>
