@@ -36,7 +36,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --title "Flakeprint $GITHUB_REF_NAME" --notes-file notes.md --verify-tag
+          pnpm --filter @flakeprint/cli run build
+          gh release create "$GITHUB_REF_NAME" --title "Flakeprint $GITHUB_REF_NAME" --notes-file notes.md --verify-tag packages/cli/dist/flakeprint.mjs
       - name: Move major tag
         run: |
           major="${GITHUB_REF_NAME%%.*}"

@@ -114,6 +114,40 @@ export interface AttemptRecord {
   recordedAt: string;
   counts: Counts;
   reports: string[];
+  /** Environment facts used only for breakdowns and comparisons, never for matching. Optional (added in 0.2). */
+  env?: AttemptEnv;
+  /** Quarantine applied to this attempt (audit trail). Optional (added in 0.3). */
+  quarantine?: {
+    mode: 'off' | 'report' | 'enforce';
+    /** Failing tests covered by an active entry. */
+    covered: string[];
+    /** Quarantined tests that failed with a different fingerprint. */
+    fingerprintChanged: string[];
+    /** The job's real test outcome, before quarantine. */
+    originalOutcome: TestStepOutcome;
+    /** Whether quarantine kept this step from failing. */
+    suppressed: boolean;
+  };
+  /** Smart-retry accounting for this attempt (added in 0.3). */
+  retry?: { retried: number; recovered: number; retryMs: number; skippedDeterministic: number };
+}
+
+export interface AttemptEnv {
+  /** Branch name (from the ref, or the PR head branch). */
+  branch?: string;
+  /** PR / merge-queue base branch. */
+  baseRef?: string;
+  runnerName?: string;
+  /** e.g. `ubuntu24/20261120.1` from ImageOS/ImageVersion. */
+  runnerImage?: string;
+  /** `github-hosted` or `self-hosted`. */
+  runnerEnvironment?: string;
+  /** Short hash of the lockfiles found in the workspace (dependency version proxy). */
+  depsHash?: string;
+  /** Lockfiles that went into depsHash. */
+  lockfiles?: string[];
+  /** Runtime versions seen by the Action, e.g. { node: '24.1.0' }. */
+  toolVersions?: Record<string, string>;
 }
 
 export interface Counts {

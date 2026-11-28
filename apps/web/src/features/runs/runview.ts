@@ -1,4 +1,4 @@
-import { analyze, decodeShard, parseShardPath } from '@flakeprint/core';
+import { analyze, decodeShard, decodeSnapshot, parseShardPath, parseSnapshotPath } from '@flakeprint/core';
 import type { AnalysisReport, AttemptRecord, AttemptShard } from '@flakeprint/core';
 import type { GitHubClient, Job, WorkflowRun } from '@/lib/github';
 
@@ -32,16 +32,72 @@ export interface LiveRunView {
   fetchedAt: string;
 }
 
-export async function listShardRefs(gh: GitHubClient, owner: string, repo: string, branch: string): Promise<{ refs: ShardRef[]; truncated: boolean } | undefined> {
+export interface SnapshotRef {
+  path: string;
+  blob: string;
+}
+
+export async function listShardRefs(gh: GitHubClient, owner: string, repo: string, branch: string): Promise<{ refs: ShardRef[]; snapshots: SnapshotRef[]; truncated: boolean } | undefined> {
   const tree = await gh.getTree(owner, repo, branch);
   if (!tree) return undefined;
+  let entries = tree.tree;
+  let truncated = tree.truncated;
+  if (truncated) {
+    // Too big for one recursive call: walk runs/<year>/<month> one month at a time.
+    entries = [];
+    truncated = false;
+    const root = await gh.getTreeLevel(owner, repo, branch);
+    for (const top of root.filter((e) => e.type === 'tree' && (e.path === 'runs' || e.path === 'snapshots'))) {
+      for (const year of (await gh.getTreeLevel(owner, repo, top.sha)).filter((e) => e.type === 'tree' || e.type === 'blob')) {
+        if (top.path === 'snapshots') {
+          for (const m of await gh.getTreeLevel(owner, repo, year.sha)) entries.push({ ...m, path: `snapshots/${year.path}/${m.path}` });
+          continue;
+        }
+        for (const month of (await gh.getTreeLevel(owner, repo, year.sha)).filter((e) => e.type === 'tree')) {
+          const sub = await gh.getSubtree(owner, repo, month.sha);
+          if (sub.truncated) truncated = true;
+          for (const e of sub.tree) entries.push({ ...e, path: `runs/${year.path}/${month.path}/${e.path}` });
+        }
+      }
+    }
+  }
   const refs: ShardRef[] = [];
-  for (const e of tree.tree) {
+  const snapshots: SnapshotRef[] = [];
+  for (const e of entries) {
     if (e.type !== 'blob') continue;
     const p = parseShardPath(e.path);
     if (p) refs.push({ path: e.path, blob: e.sha, ...p });
+    else if (parseSnapshotPath(e.path)) snapshots.push({ path: e.path, blob: e.sha });
   }
-  return { refs, truncated: tree.truncated };
+  return { refs, snapshots, truncated };
+}
+
+/** Every shard (shards + snapshots), for history pages. Unreadable files are reported, not fatal. */
+export async function loadAllShards(gh: GitHubClient, owner: string, repo: string, branch: string, limit = 2000): Promise<{ shards: AttemptShard[]; unreadable: string[]; truncated: boolean } | undefined> {
+  const listed = await listShardRefs(gh, owner, repo, branch);
+  if (!listed) return undefined;
+  const shards: AttemptShard[] = [];
+  const unreadable: string[] = [];
+  const newest = [...listed.refs].sort((a, b) => (BigInt(a.runId) < BigInt(b.runId) ? 1 : BigInt(a.runId) > BigInt(b.runId) ? -1 : 0)).slice(0, limit);
+  const queue = [...newest];
+  const workers = Array.from({ length: 8 }, async () => {
+    for (let r = queue.shift(); r; r = queue.shift()) {
+      try {
+        shards.push(decodeShard(await gh.getBlob(owner, repo, r.blob)));
+      } catch (e) {
+        unreadable.push(`${r.path}: ${(e as Error).message}`);
+      }
+    }
+  });
+  await Promise.all(workers);
+  for (const s of listed.snapshots) {
+    try {
+      shards.push(...decodeSnapshot(await gh.getBlob(owner, repo, s.blob)));
+    } catch (e) {
+      unreadable.push(`${s.path}: ${(e as Error).message}`);
+    }
+  }
+  return { shards, unreadable, truncated: listed.truncated };
 }
 
 /** Read shards for `sha` (all runs/attempts) plus recent history, then run the same analyzer as the Action. */
@@ -62,6 +118,17 @@ export async function loadFlakeprint(gh: GitHubClient, owner: string, repo: stri
     .slice(-historyLimit);
   const shards: AttemptShard[] = [];
   const unreadable: string[] = [];
+  for (const snap of listed.snapshots) {
+    try {
+      // Snapshots hold compacted months: same-commit attempts are kept, the rest is older history.
+      for (const s of decodeSnapshot(await gh.getBlob(owner, repo, snap.blob))) {
+        if (s.attempt.sha.toLowerCase() === sha && s.attempt.runId === String(run.id) && s.attempt.runAttempt > attempt) continue;
+        shards.push(s);
+      }
+    } catch (e) {
+      unreadable.push(`${snap.path}: ${(e as Error).message}`);
+    }
+  }
   await Promise.all(
     [...history, ...visible].map(async (r) => {
       try {

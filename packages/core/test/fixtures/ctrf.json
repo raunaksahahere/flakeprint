@@ -1,0 +1,4 @@
+{"results":{"tool":{"name":"vitest"},"summary":{"tests":3},"tests":[
+ {"name":"adds","status":"passed","duration":12,"filePath":"src/math.test.ts","suite":["math"]},
+ {"name":"divides","status":"failed","duration":5,"message":"expected 1 to be 2","trace":"at src/math.test.ts:9:3","filePath":"src/math.test.ts","suite":["math"]},
+ {"name":"retries","status":"passed","duration":40,"flaky":true,"retries":1,"filePath":"src/net.test.ts"}]}}

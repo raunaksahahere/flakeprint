@@ -1,0 +1,28 @@
+# Monthly: roll finished months of flakeprint-data into snapshots (keeps the branch small).
+name: flakeprint-compact
+on:
+  schedule:
+    - cron: '17 3 2 * *'
+  workflow_dispatch:
+    inputs:
+      delete-tests:
+        description: Test IDs to delete from history (comma separated, * wildcards)
+        default: ''
+      squash-history:
+        description: Squash branch history after deleting
+        default: 'false'
+permissions:
+  contents: write
+concurrency:
+  group: flakeprint-compact
+jobs:
+  compact:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./
+        with:
+          mode: compact
+          retention-days: '400'
+          delete-tests: ${{ inputs.delete-tests }}
+          squash-history: ${{ inputs.squash-history || 'false' }}

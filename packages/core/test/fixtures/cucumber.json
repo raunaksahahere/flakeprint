@@ -1,0 +1,3 @@
+[{"uri":"features/cart.feature","name":"Cart","elements":[
+ {"name":"Add item","type":"scenario","line":3,"keyword":"Scenario","steps":[{"keyword":"Given ","result":{"status":"passed","duration":1000000}}]},
+ {"name":"Checkout","type":"scenario","line":9,"keyword":"Scenario","steps":[{"keyword":"When ","result":{"status":"failed","duration":2000000,"error_message":"Timeout waiting for payment\n at steps.js:4"}}]}]}]

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Results>
+    <UnitTestResult testId="a1" testName="Adds" outcome="Passed" duration="00:00:00.0120000"/>
+    <UnitTestResult testId="a2" testName="Divides" outcome="Failed" duration="00:00:01.5000000"><Output><ErrorInfo><Message>Assert.AreEqual failed. Expected:&lt;2&gt;. Actual:&lt;1&gt;.</Message><StackTrace>at Shop.Tests.MathTests.Divides() in /src/MathTests.cs:line 20</StackTrace></ErrorInfo></Output></UnitTestResult>
+  </Results>
+  <TestDefinitions>
+    <UnitTest id="a1" name="Adds"><TestMethod className="Shop.Tests.MathTests" name="Adds"/></UnitTest>
+    <UnitTest id="a2" name="Divides"><TestMethod className="Shop.Tests.MathTests" name="Divides"/></UnitTest>
+  </TestDefinitions>
+</TestRun>

@@ -1,0 +1,5 @@
+<testng-results><suite name="S"><test name="T"><class name="shop.MathTest">
+  <test-method status="PASS" name="setUp" is-config="true" duration-ms="1"/>
+  <test-method status="PASS" name="adds" duration-ms="5"/>
+  <test-method status="FAIL" name="divides" duration-ms="7"><exception class="java.lang.AssertionError"><message>expected [2] but found [1]</message><full-stacktrace>java.lang.AssertionError at shop.MathTest.divides(MathTest.java:12)</full-stacktrace></exception></test-method>
+</class></test></suite></testng-results>

@@ -1,0 +1,17 @@
+# Weekly digest issue, verified-recovery closing, overdue labels and the README badge.
+name: flakeprint-digest
+on:
+  schedule:
+    - cron: '41 6 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: write
+  issues: write
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./
+        with:
+          mode: digest

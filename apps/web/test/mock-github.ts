@@ -39,6 +39,8 @@ export interface MockState {
   issuedCodes: Map<string, { challenge: string; redirectUri: string }>;
   tokens: Set<string>;
   refreshTokens: Set<string>;
+  /** Files on the default branch (contents API). */
+  files: Map<string, string>;
 }
 
 function etagOf(body: string) {
@@ -124,6 +126,10 @@ export async function startMockGitHub(): Promise<{ state: MockState; close: () =
     issuedCodes: new Map(),
     tokens: new Set(),
     refreshTokens: new Set(),
+    files: new Map([
+      ['.github/CODEOWNERS', '* @acme/everyone\ntest/ @acme/qa\n'],
+      ['.github/workflows/ci.yml', 'name: ci\non: [push]\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v7\n      - id: tests\n        run: npm test\n'],
+    ]),
   };
 
   const server = createServer(async (req, res) => {
@@ -204,6 +210,15 @@ export async function startMockGitHub(): Promise<{ state: MockState; close: () =
           steps: ph.steps.map((s, i) => ({ ...s, number: i + 1, started_at: s.status === 'queued' ? null : '2026-11-28T10:00:00Z', completed_at: s.status === 'completed' ? '2026-11-28T10:00:30Z' : null })),
         };
         return send(req, res, 200, { total_count: 1, jobs: [job] }, state);
+      }
+      if (rest.startsWith('/contents/')) {
+        if (full !== `${OWNER}/shop`) return send(req, res, 404, { message: 'Not Found' }, state);
+        const p = decodeURIComponent(rest.slice('/contents/'.length));
+        const file = state.files.get(p);
+        if (file !== undefined) return send(req, res, 200, { type: 'file', name: p.split('/').pop(), path: p, encoding: 'base64', content: Buffer.from(file).toString('base64') }, state);
+        const children = [...state.files.keys()].filter((k) => k.startsWith(p + '/') && !k.slice(p.length + 1).includes('/'));
+        if (children.length) return send(req, res, 200, children.map((k) => ({ type: 'file', name: k.split('/').pop(), path: k })), state);
+        return send(req, res, 404, { message: 'Not Found' }, state);
       }
       if (rest.startsWith('/git/trees/')) {
         if (!state.dataBranch || full !== `${OWNER}/shop`) return send(req, res, 404, { message: 'Not Found' }, state);

@@ -6,12 +6,15 @@ branding:
   color: orange
 inputs:
   results:
-    description: Glob(s) of JUnit XML reports, one per line.
+    description: "Glob(s) of test reports, one per line. JUnit XML, CTRF JSON, go test -json, TRX, NUnit, xUnit.net, TestNG, Cucumber JSON, Robot Framework output.xml and Mocha JSON are detected automatically."
     default: |
       **/junit*.xml
       **/TEST-*.xml
+  format:
+    description: "auto (default) or force one of junit, ctrf, go-json, trx, nunit, xunit, testng, cucumber, robot, mocha-json."
+    default: auto
   mode:
-    description: "record | analyze | both"
+    description: "record | analyze | both | compact | quarantine-propose | digest. `digest` (weekly) posts a digest issue, closes issues of verifiably recovered tests, labels overdue ones and updates `badge.json`. `compact` rolls finished months into snapshots and applies retention/deletion. `quarantine-propose` opens a PR adding repeat-flaky tests to the quarantine file."
     default: both
   test-outcome:
     description: "Pass `steps.<test-step-id>.outcome`. Recorded with the attempt; when `failure`, this step fails too so the real test result is kept (even under continue-on-error)."
@@ -52,6 +55,81 @@ inputs:
   report-path:
     description: Where to write the JSON report (default $RUNNER_TEMP/flakeprint-report.json).
     default: ""
+  pr-comment:
+    description: "auto | always | off. One sticky comment per pull request, edited in place. `auto` creates it only when there are findings (and keeps updating it once it exists). Needs `pull-requests: write`."
+    default: auto
+  status-check:
+    description: "off | warn | block. Posts a `flakeprint` commit status. `block` fails it only on regressions (new or consistent failures), never on flaky tests, and never when Flakeprint itself could not analyse. Needs `statuses: write`."
+    default: "off"
+  comment-preview:
+    description: Write the PR comment Markdown to this path (works on any event, including dry-run).
+    default: ""
+  partial-clone:
+    description: Fetch the data branch without blobs and read only the shards needed (for large histories).
+    default: "false"
+  follow-renames:
+    description: Let history follow tests that were renamed or moved (heuristic; affects only context from older commits).
+    default: "true"
+  retention-days:
+    description: "compact mode: delete months that ended more than this many days ago (empty = keep everything)."
+    default: ""
+  compact-grace-days:
+    description: "compact mode: only compact months that ended at least this many days ago."
+    default: "3"
+  delete-tests:
+    description: "compact mode: test IDs to delete from all history (comma or newline separated, `*` wildcards)."
+    default: ""
+  delete-runs:
+    description: "compact mode: workflow run IDs to delete from history."
+    default: ""
+  delete-shas:
+    description: "compact mode: commit SHAs to delete from history."
+    default: ""
+  squash-history:
+    description: "compact mode: after deleting, replace the data branch with one commit so deleted data is gone from branch history too (force-with-lease)."
+    default: "false"
+  quarantine:
+    description: "auto | off | report | enforce. `auto` uses the mode in the quarantine file (per branch). Under `enforce`, a failed test step passes only when every failure is quarantined with the expected fingerprint."
+    default: auto
+  quarantine-file:
+    description: Quarantine file in the workspace.
+    default: .flakeprint/quarantine.yml
+  quarantine-min-flips:
+    description: "quarantine-propose: commits with a same-commit fail→pass needed before a test is proposed (minimum 2)."
+    default: "2"
+  quarantine-days:
+    description: "quarantine-propose: how long proposed entries last."
+    default: "14"
+  evidence-capsules:
+    description: Write an immutable evidence capsule (capsules/<test>/<sha>-<id>.json) on the data branch for each confirmed detection.
+    default: "true"
+  issues:
+    description: "One GitHub issue per confirmed flaky test, updated with new evidence and reopened if it flakes again. Needs `issues: write`."
+    default: "false"
+  issue-labels:
+    description: Extra labels for flaky-test issues (comma separated).
+    default: ""
+  assign-owners:
+    description: Assign individual CODEOWNERS owners to new flaky-test issues.
+    default: "false"
+  project-url:
+    description: Add new flaky-test issues to this GitHub Project (v2), e.g. https://github.com/orgs/acme/projects/3. The token needs project access.
+    default: ""
+  sla-days:
+    description: "digest: days before an open flaky-test issue is labelled overdue and escalated."
+    default: "14"
+  notify:
+    description: "Webhooks, one per line: slack=https://…, teams=https://…, discord=https://…, generic=https://… (pass from a secret). Email: point a generic webhook at your mail relay."
+    default: ""
+  notify-events:
+    description: "Comma-separated events: new-flake, newly-broken, recovery, escalation, quarantine-expiry, assignment (default: new-flake, newly-broken, escalation, quarantine-expiry)."
+    default: ""
+  notify-min-severity:
+    description: "info | warning | critical"
+    default: info
+  notify-max-per-run:
+    description: More events than this in one run are sent as a single summary.
+    default: "5"
 outputs:
   report-path:
     description: Path of the JSON report.
@@ -71,6 +149,24 @@ outputs:
     description: First-time failures (not called flaky).
   broken:
     description: Tests failing consistently.
+  comment-preview:
+    description: Path of the PR comment preview, when requested.
+  original-outcome:
+    description: The test step outcome as passed in (before quarantine).
+  effective-outcome:
+    description: Outcome after quarantine (`success` only when every failure was quarantined under enforce).
+  quarantined-failures:
+    description: Failing tests covered by quarantine in this attempt.
+  quarantine-proposed:
+    description: "quarantine-propose: number of entries proposed."
+  flake-risk:
+    description: Estimated probability (0–1) that a run of this suite fails because of a known flaky test.
+  capsules:
+    description: JSON list of evidence capsule IDs written in this run.
+  digest-issue:
+    description: "digest: URL of the digest issue."
+  quarantine-pr:
+    description: "quarantine-propose: URL of the proposal pull request."
 runs:
   using: node24
   main: packages/action/dist/index.js

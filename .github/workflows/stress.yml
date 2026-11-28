@@ -1,0 +1,72 @@
+# Reusable stress run on real GitHub runners: the same test command, N times, on several operating
+# systems and environments. Each leg runs `flakeprint stress` and reports flaky and
+# environment-dependent tests in its job summary.
+#
+#   jobs:
+#     stress:
+#       uses: raunaksahahere/flakeprint/.github/workflows/stress.yml@v0
+#       with:
+#         command: npm ci && npm test
+#         results: reports/*.xml
+#         runs: 5
+name: flakeprint-stress
+on:
+  workflow_call:
+    inputs:
+      command: { type: string, required: true, description: Test command (must write JUnit/CTRF reports) }
+      results: { type: string, default: '**/junit*.xml', description: Report glob }
+      runs: { type: number, default: 5, description: Runs per environment }
+      os: { type: string, default: '["ubuntu-latest","windows-latest","macos-latest"]', description: JSON list of runners }
+      env: { type: string, default: 'TZ=UTC TZ=Asia/Kolkata', description: 'Space-separated KEY=VALUE pairs; repeated keys are alternatives' }
+      node-version: { type: string, default: '24' }
+      flakeprint-ref: { type: string, default: 'v0', description: Flakeprint release used for the CLI }
+  workflow_dispatch:
+    inputs:
+      command: { type: string, default: 'npm test --silent', description: Test command }
+      working-directory: { type: string, default: 'demo/stress' }
+      results: { type: string, default: 'reports/*.xml' }
+      runs: { type: number, default: 4 }
+permissions:
+  contents: read
+jobs:
+  stress:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.os || '["ubuntu-latest","windows-latest","macos-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ inputs.working-directory || '.' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ inputs.node-version || '24' }}
+      - name: Get the Flakeprint CLI
+        working-directory: .
+        run: |
+          if [ -f packages/cli/package.json ] && [ "${{ github.repository }}" = "raunaksahahere/flakeprint" ]; then
+            corepack enable && pnpm install --frozen-lockfile && pnpm --filter @flakeprint/cli run build
+            cp packages/cli/dist/flakeprint.mjs "$RUNNER_TEMP/flakeprint.mjs"
+          else
+            gh release download "${{ inputs.flakeprint-ref || 'v0' }}" -R raunaksahahere/flakeprint -p flakeprint.mjs -D "$RUNNER_TEMP" --clobber
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Stress
+        id: stress
+        run: |
+          args=()
+          for e in ${{ inputs.env || 'TZ=UTC TZ=Asia/Kolkata' }}; do args+=(--env "$e"); done
+          set +e
+          node "$RUNNER_TEMP/flakeprint.mjs" stress --runtime local --runs "${{ inputs.runs || 4 }}" "${args[@]}" --results "${{ inputs.results || '**/junit*.xml' }}" --markdown -- ${{ inputs.command || 'npm test --silent' }} > stress.md
+          code=$?
+          cat stress.md
+          { echo "## Flakeprint stress on ${{ matrix.os }}"; echo; cat stress.md; } >> "$GITHUB_STEP_SUMMARY"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: flakeprint-stress-${{ matrix.os }}
+          path: ${{ inputs.working-directory || '.' }}/.flakeprint/stress-report.json

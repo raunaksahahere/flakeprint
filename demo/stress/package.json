@@ -1,0 +1,10 @@
+{
+  "name": "flakeprint-stress-demo",
+  "private": true,
+  "type": "module",
+  "description": "Demo for `flakeprint stress`: a run-order flake and a timezone-dependent test.",
+  "scripts": {
+    "test": "node -e \"require('node:fs').mkdirSync('reports',{recursive:true})\" && node --test --test-reporter=junit --test-reporter-destination=reports/junit-stress.xml \"test/**/*.test.js\""
+  },
+  "license": "Apache-2.0"
+}
