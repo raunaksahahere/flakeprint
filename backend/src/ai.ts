@@ -44,8 +44,8 @@ export interface Explanation {
   disclaimer: string;
   servedBy?: string;
   refused?: boolean;
-  /** `up` when the model answered; `down` when there is no GEMINI_API_KEY or Gemini failed. */
-  aiStatus: 'up' | 'down';
+  /** `up` when the model answered; `down` when there is no GEMINI_API_KEY or Gemini failed; `pending` while it is still generating. */
+  aiStatus: 'up' | 'down' | 'pending';
 }
 
 /** Cache key over the evidence, so the same evidence is explained once. */

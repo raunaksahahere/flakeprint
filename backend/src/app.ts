@@ -22,7 +22,8 @@ import {
   testHealth,
 } from '@flakeprint/core';
 import type { AttemptShard, TestSettings } from '@flakeprint/core';
-import { evidenceFacts, evidenceKey, explain } from './ai.ts';
+import { AI_MODEL, evidenceFacts, evidenceKey, explain } from './ai.ts';
+import type { Explanation } from './ai.ts';
 import { SESSION_COOKIE, SESSION_HOURS, STATE_COOKIE, checkCsrf, cookie, csrfToken, isAdmin, parseCookies, randomToken, readSession, signSession, verifyGithubSignature } from './auth.ts';
 import type { Session } from './auth.ts';
 import { Store } from './db.ts';
@@ -239,16 +240,37 @@ export function createApp(cfg: AppConfig) {
     res.end();
   }
 
-  /** Explanation with caching; the Gemini call itself counts against the `ai` limit. */
-  async function explainFacts(c: Caller, repo: string, idHash: string, facts: ReturnType<typeof evidenceFacts>, source: string) {
+  /** In-flight Gemini calls per evidence, so a repeated request waits for the same answer. */
+  const inflight = new Map<string, Promise<Explanation>>();
+
+  /**
+   * Explanation with caching; the Gemini call itself counts against the `ai` limit. With `waitMs`,
+   * a slow model answer does not hold the request: the facts come back with `aiStatus: "pending"`
+   * while generation continues and is cached for the next request.
+   */
+  async function explainFacts(c: Caller, repo: string, idHash: string, facts: ReturnType<typeof evidenceFacts>, source: string, waitMs?: number) {
     const key = evidenceKey(facts);
     const cached = store.cachedExplanation(repo, idHash, key);
     if (cached) return { ...(cached as object), cached: true };
-    if (cfg.gemini) limit(c, 'ai');
-    const e = await explain(cfg.gemini, facts, cfg.aiModel);
-    if (e.ai) store.saveExplanation(repo, idHash, key, e);
-    audit(c, 'explain', `${repo}#${facts.test.id}`, { ai: e.aiStatus, refused: !!e.refused, source });
-    return e;
+    const k = `${repo.toLowerCase()}#${idHash}#${key}`;
+    let p = inflight.get(k);
+    if (!p) {
+      if (cfg.gemini) limit(c, 'ai');
+      p = explain(cfg.gemini, facts, cfg.aiModel)
+        .then((e) => {
+          if (e.ai) store.saveExplanation(repo, idHash, key, e);
+          audit(c, 'explain', `${repo}#${facts.test.id}`, { ai: e.aiStatus, refused: !!e.refused, source });
+          return e;
+        })
+        .finally(() => inflight.delete(k));
+      inflight.set(k, p);
+      p.catch((e: unknown) => log(`explain ${k} failed: ${(e as Error).message}`));
+    }
+    if (!waitMs) return p;
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<undefined>((r) => (timer = setTimeout(() => r(undefined), waitMs)));
+    const e = await Promise.race([p, late]).finally(() => clearTimeout(timer));
+    return e ?? ({ model: cfg.aiModel ?? AI_MODEL, generatedAt: new Date().toISOString(), facts, ai: null, aiStatus: 'pending', disclaimer: 'AI hypotheses are still being generated. The observed facts above are complete; ask again in about a minute for the hypotheses (they are cached once ready).' } satisfies Explanation);
   }
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -394,30 +416,44 @@ export function createApp(cfg: AppConfig) {
 
     // Stateless analysis of uploaded reports (any supported format), optionally against mirrored history.
     if (method === 'POST' && path === '/api/v1/analyze') {
-      const body = JSON.parse((await input.raw()).toString('utf8') || '{}') as { repo?: string; sha?: string; reports?: Array<{ name: string; content: string }>; settings?: Partial<TestSettings>; useHistory?: boolean; store?: boolean };
+      const body = JSON.parse((await input.raw()).toString('utf8') || '{}') as { repo?: string; sha?: string; reports?: Array<{ name: string; content: string; attempt?: number }>; settings?: Partial<TestSettings>; useHistory?: boolean; store?: boolean };
       const repo = body.repo ?? 'adhoc/analysis';
       if (!REPO.test(repo)) throw new HttpError(400, 'repo must be owner/name');
       if (!Array.isArray(body.reports) || !body.reports.length) throw new HttpError(400, 'reports: [{ name, content }] required');
       // Storing uploaded results into a repository's history is admin-only: the public must not be able to rewrite it.
       if (body.store) needAdmin(c, input.headers['x-flakeprint-csrf'] ?? '');
       limit(c, 'analyze');
-      const parsed = body.reports.slice(0, 200).map((r) => parseReport(String(r.content), String(r.name)));
-      const results = buildResults(parsed);
       const settings: TestSettings = { workflow: 'api', job: 'analyze', os: 'unknown', arch: 'unknown', ...body.settings };
       const sha = /^[0-9a-f]{7,64}$/i.test(body.sha ?? '') ? body.sha!.toLowerCase() : '0'.repeat(40);
       const runId = String(Date.now());
-      const shard: AttemptShard = {
-        attempt: { schema: 'flakeprint.attempt/v1', detectorVersion: DETECTOR_VERSION, repo, sha, ref: 'refs/heads/api', event: 'api', runId, runAttempt: 1, workflow: settings.workflow, job: settings.job, jobKey: jobKey(settings), settings, settingsKey: settingsKey(settings), links: { run: `api://${runId}`, attempt: `api://${runId}/1` }, testOutcome: countResults(results).failed ? 'failure' : 'success', recordedAt: new Date().toISOString(), counts: countResults(results), reports: parsed.map((r) => r.source ?? '') },
-        results,
-      };
+      // Reports can carry `attempt` (1, 2, …): each attempt becomes its own execution of the same commit
+      // and settings, so a failed run and its re-run show up as a same-commit FAIL→PASS flip.
+      const byAttempt = new Map<number, Array<{ name: string; content: string }>>();
+      for (const r of body.reports.slice(0, 200)) {
+        const n = Math.min(20, Math.max(1, Math.round(Number(r.attempt) || 1)));
+        byAttempt.set(n, [...(byAttempt.get(n) ?? []), r]);
+      }
+      const t0 = Date.now();
+      const built = [...byAttempt.entries()].sort((a, b) => a[0] - b[0]).map(([n, reports]) => {
+        const parsed = reports.map((r) => parseReport(String(r.content), String(r.name)));
+        const results = buildResults(parsed);
+        const shard: AttemptShard = {
+          attempt: { schema: 'flakeprint.attempt/v1', detectorVersion: DETECTOR_VERSION, repo, sha, ref: 'refs/heads/api', event: 'api', runId, runAttempt: n, workflow: settings.workflow, job: settings.job, jobKey: jobKey(settings), settings, settingsKey: settingsKey(settings), links: { run: `api://${runId}`, attempt: `api://${runId}/${n}` }, testOutcome: countResults(results).failed ? 'failure' : 'success', recordedAt: new Date(t0 + n * 1000).toISOString(), counts: countResults(results), reports: parsed.map((r) => r.source ?? '') },
+          results,
+        };
+        return { shard, formats: parsed.map((r) => r.format) };
+      });
+      const shards = built.map((b) => b.shard);
+      const formats = built.flatMap((b) => b.formats);
+      const results = shards.flatMap((x) => x.results);
       const hist = body.useHistory === false ? [] : store.shards(repo);
-      const all = [shard, ...hist];
+      const all = [...shards, ...hist];
       const report = analyze(applyRenames(all, detectRenames(all)), { repo, sha });
       const risk = predictFlakeRisk(buildTestStats(all), new Set(results.map((r) => r.testId)));
       const id = store.saveAnalysis(repo, sha, report.counts, report);
-      if (body.store) store.putShard(repo, shard);
-      audit(c, 'analyze', repo, { reports: parsed.length, tests: results.length, stored: !!body.store });
-      return { status: 200, body: { id, formats: parsed.map((r) => r.format), report, flakeRisk: risk } };
+      if (body.store) for (const x of shards) store.putShard(repo, x);
+      audit(c, 'analyze', repo, { reports: formats.length, attempts: shards.length, tests: results.length, stored: !!body.store });
+      return { status: 200, body: { id, formats, attempts: shards.length, report, flakeRisk: risk } };
     }
 
     // Explain facts computed by a client that already holds the history (the dashboard).
@@ -502,7 +538,10 @@ export function createApp(cfg: AppConfig) {
       if (!s) throw new HttpError(404, 'test not found');
       const health = h.health.get(s.idHash) ?? 'healthy';
       if (!sub && method === 'GET') return { status: 200, body: { repo, test: statsRow(s, health), advice: recommend(s, health), timeline: s.timeline.slice(-100) } };
-      if (sub === '/explain' && method === 'POST') return { status: 200, body: await explainFacts(c, repo, s.idHash, evidenceFacts(s, health), 'history') };
+      if (sub === '/explain' && method === 'POST') {
+        const wait = Number(search.get('wait'));
+        return { status: 200, body: await explainFacts(c, repo, s.idHash, evidenceFacts(s, health), 'history', wait > 0 ? Math.min(55, wait) * 1000 : undefined) };
+      }
       if (sub === '/ticket' && method === 'POST') {
         const b = JSON.parse((await input.raw()).toString('utf8') || '{}') as { provider?: string };
         const fn = b.provider === 'linear' ? createLinear : b.provider === 'jira' ? createJira : undefined;

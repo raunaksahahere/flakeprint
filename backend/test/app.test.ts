@@ -329,6 +329,11 @@ describe('MCP endpoint (/mcp)', () => {
     const an = await client.callTool({ name: 'analyze_reports', arguments: { reports: [{ name: 'a1/junit.xml', content: xml(true) }] } });
     expect(an.isError).toBeFalsy();
     expect(text(an)).toMatch(/1 tests\*\* analysed \(junit\)/);
+    // a failed attempt and its passing re-run of the same commit → same-commit FAIL→PASS flip
+    const flip = await client.callTool({ name: 'analyze_reports', arguments: { sha: 'abcdef1234567', reports: [{ name: 'a1/junit.xml', content: xml(true), attempt: 1 }, { name: 'a2/junit.xml', content: xml(false), attempt: 2 }] } });
+    expect(text(flip)).toMatch(/1 tests\*\* analysed .*1 confirmed flaky/);
+    expect((flip.structuredContent as any).attempts).toBe(2);
+    expect((flip.structuredContent as any).findings[0]).toMatchObject({ name: 'retries', state: 'confirmed-flaky' });
     // tickets dedupe: the earlier REST test already created FP-7 for this test
     const t = await client.callTool({ name: 'create_ticket', arguments: { repo: 'acme/shop', test: 'webhook', provider: 'jira' } });
     expect(text(t)).toMatch(/Existing jira ticket/);
@@ -351,5 +356,38 @@ describe('MCP endpoint (/mcp)', () => {
     const mcpRows = audit.json.audit.filter((a: any) => a.actor === 'mcp');
     expect(mcpRows.length).toBeGreaterThan(0);
     expect(mcpRows.every((a: any) => a.role === 'public')).toBe(true);
+  });
+});
+
+describe('slow AI does not hold MCP/REST requests', () => {
+  it('wait=N returns the facts as pending, shares one Gemini call, then serves the cached answer', { timeout: 20_000 }, async () => {
+    let calls = 0;
+    const slow = (async (url: string | URL | Request, init?: RequestInit) => {
+      calls++;
+      await new Promise((r) => setTimeout(r, 1500));
+      return geminiFetch(url, init);
+    }) as unknown as typeof fetch;
+    const a = createApp({ dbPath: ':memory:', admins: [], sessionSecret: 's', githubWebUrl: 'https://gh.test', githubApiUrl: 'https://api.test', dataBranch: 'flakeprint-data', gemini: new GoogleGenAI({ apiKey: 'k', httpOptions: { fetch: slow } }), stressWorkflow: 'stress.yml', retentionDays: 365, publicStatus: false, env: {}, log: () => {} });
+    for (const s of history) a.store.putShard('acme/shop', s);
+    const srv = createServer(a.handler);
+    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
+    const url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
+    try {
+      const tests = await (await fetch(`${url}/api/v1/repos/acme/shop/tests?state=flaky`)).json();
+      const id = tests.tests[0].idHash;
+      const ask = async () => (await fetch(`${url}/api/v1/repos/acme/shop/tests/${id}/explain?wait=0.3`, { method: 'POST' })).json();
+      const [p1, p2] = await Promise.all([ask(), ask()]);
+      expect(p1).toMatchObject({ aiStatus: 'pending', ai: null });
+      expect(p1.facts.test.name).toMatch(/webhook/);
+      expect(p2.aiStatus).toBe('pending');
+      await new Promise((r) => setTimeout(r, 2000));
+      const done = await ask();
+      expect(done).toMatchObject({ aiStatus: 'up', cached: true });
+      expect(done.ai.hypotheses.length).toBeGreaterThan(0);
+      expect(calls).toBe(1);
+    } finally {
+      srv.close();
+      a.close();
+    }
   });
 });

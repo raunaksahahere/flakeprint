@@ -127,7 +127,7 @@ interface Facts {
 interface Explanation {
   facts: Facts;
   ai: { summary: string; hypotheses: Array<{ cause: string; supportingEvidence: string[]; evidenceAgainst: string[]; likelihood: string }>; investigationSteps: string[]; confidence: string; caveats: string[] } | null;
-  aiStatus: 'up' | 'down';
+  aiStatus: 'up' | 'down' | 'pending';
   disclaimer: string;
   model?: string;
   servedBy?: string;
@@ -147,7 +147,7 @@ export function renderExplanation(repo: string, e: Explanation): string {
     if (e.ai.caveats.length) lines.push('', `Caveats: ${e.ai.caveats.join('; ')}`);
     lines.push('', `Confidence: ${e.ai.confidence}. ${e.disclaimer}`);
   } else {
-    lines.push('## AI hypotheses', '', e.disclaimer, '', 'You may reason from the observed facts above yourself; label anything you add as a hypothesis, not a diagnosis.');
+    lines.push('## AI hypotheses', '', e.disclaimer, '', e.aiStatus === 'pending' ? 'Call explain_test again in about a minute to get them. Meanwhile you may reason from the observed facts above yourself; label anything you add as a hypothesis, not a diagnosis.' : 'You may reason from the observed facts above yourself; label anything you add as a hypothesis, not a diagnosis.');
   }
   return lines.join('\n');
 }
@@ -232,9 +232,9 @@ export function registerRemoteTools(server: McpServer, o: RegisterOptions): void
     {
       title: 'Analyze test reports',
       description:
-        'Run the Flakeprint detector on test report files you pass as text (JUnit XML, CTRF, go test -json, TRX, NUnit, xUnit, TestNG, Cucumber, Robot, Mocha JSON). Pass several attempts of the same commit (e.g. the failed run and its re-run) to detect same-commit FAIL→PASS flips. With a repo, the recorded history of that repo is used too. Nothing is stored.',
+        'Run the Flakeprint detector on test report files you pass as text (JUnit XML, CTRF, go test -json, TRX, NUnit, xUnit, TestNG, Cucumber, Robot, Mocha JSON). To detect same-commit FAIL→PASS flips, pass the reports of each attempt of the same commit with attempt: 1, 2, … (e.g. the failed run and its re-run). With a repo, the recorded history of that repo is used too. Nothing is stored.',
       inputSchema: {
-        reports: z.array(z.object({ name: z.string().min(1).max(300).describe('File name, e.g. reports/junit.xml'), content: z.string().min(1).describe('The full report text') })).min(1).max(50),
+        reports: z.array(z.object({ name: z.string().min(1).max(300).describe('File name, e.g. reports/junit.xml'), content: z.string().min(1).describe('The full report text'), attempt: z.number().int().min(1).max(20).optional().describe('Which attempt of the commit this report is from (default 1)') })).min(1).max(50),
         repo: repoArg.optional().describe('owner/name to compare against its mirrored history (optional)'),
         sha: z.string().regex(/^[0-9a-f]{7,64}$/i).optional().describe('Commit SHA the reports belong to'),
         useHistory: z.boolean().optional().describe('Compare against the repo history (default true when repo is given)'),
@@ -244,7 +244,7 @@ export function registerRemoteTools(server: McpServer, o: RegisterOptions): void
     safe(async (a) => {
       const b = await call(api, 'POST', '/api/v1/analyze', { reports: a.reports, ...(a.repo ? { repo: a.repo } : {}), ...(a.sha ? { sha: a.sha } : {}), useHistory: a.repo ? a.useHistory !== false : false });
       const report = b.report as AnalysisReport;
-      return ok(renderAnalysis(report, { formats: b.formats as string[] }), { id: b.id, formats: b.formats, counts: report.counts, findings: report.findings, flakeRisk: b.flakeRisk });
+      return ok(renderAnalysis(report, { formats: b.formats as string[] }), { id: b.id, formats: b.formats, attempts: b.attempts, counts: report.counts, findings: report.findings, flakeRisk: b.flakeRisk });
     }),
   );
 
@@ -289,13 +289,14 @@ export function registerRemoteTools(server: McpServer, o: RegisterOptions): void
     {
       title: 'Explain a flaky test',
       description:
-        'Evidence for one test (outcomes on the same commit and settings, fingerprints, durations, environments) plus, when the backend has Gemini configured, AI hypotheses and investigation steps. Facts and hypotheses are kept separate; if AI is down the facts are still complete. Cached per evidence.',
+        'Evidence for one test (outcomes on the same commit and settings, fingerprints, durations, environments) plus, when the backend has Gemini configured, AI hypotheses and investigation steps. Facts and hypotheses are kept separate; if AI is down the facts are still complete. If the hypotheses are still being generated (aiStatus pending), call it again in about a minute. Cached per evidence.',
       inputSchema: { repo: repoArg, test: testArg },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     safe(async (a) => {
       const row = await resolveTest(api, a.repo, a.test);
-      const e = (await call(api, 'POST', `/api/v1/repos/${enc(a.repo)}/tests/${row.idHash}/explain`, {})) as unknown as Explanation;
+      // Gemini can take over a minute; wait at most 40 s so MCP clients (often 60 s timeouts) get the facts in time.
+      const e = (await call(api, 'POST', `/api/v1/repos/${enc(a.repo)}/tests/${row.idHash}/explain?wait=40`, {})) as unknown as Explanation;
       return ok(renderExplanation(a.repo, e), e);
     }),
   );
