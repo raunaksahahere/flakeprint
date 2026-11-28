@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import flakeprintLogo from './assets/flakeprint-logo.png';
 import { DeveloperStory } from './components/DeveloperStory';
 import { ACTION_INPUTS, PROJECTS, STATE_SPECS, type FlakeState } from './data/flakeprintData';
 
@@ -98,14 +99,11 @@ export function App() {
       <div className="landing-shell">
         <header className="landing-nav">
           <div className="brand-row" style={{ marginBottom: 0, padding: 0 }}>
-            <div className="brand-cube" aria-hidden="true">
-              <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
-                <circle cx="5" cy="5" r="2" fill="#FFFFFF" />
-                <circle cx="13" cy="5" r="2" fill="#FFFFFF" />
-                <circle cx="5" cy="13" r="2" fill="#FFFFFF" />
-                <circle cx="13" cy="13" r="2" fill="#FFFFFF" />
-              </svg>
-            </div>
+            <img
+              src={flakeprintLogo}
+              alt="Flakeprint logo"
+              style={{ width: '36px', height: '36px', borderRadius: '50%', objectFit: 'cover' }}
+            />
             <span className="brand-name">Flakeprint</span>
           </div>
 
@@ -167,30 +165,19 @@ export function App() {
             <div className="landing-hero-art" aria-hidden="true">
               <div className="landing-orbit one" />
               <div className="landing-orbit two" />
-              <svg width="170" height="180" viewBox="0 0 180 190" fill="none" style={{ position: 'relative', zIndex: 2 }}>
-                <path
-                  d="M90 12L151 34V83C151 126 126 156 90 177C54 156 29 126 29 83V34L90 12Z"
-                  fill="#CCFF00"
-                  stroke="#161A1D"
-                  strokeWidth="5"
-                  strokeLinejoin="round"
-                />
-                <path
-                  d="M90 31L133 47V82C133 113 116 136 90 152C64 136 47 113 47 82V47L90 31Z"
-                  fill="#FFFFFF"
-                  stroke="#161A1D"
-                  strokeWidth="4"
-                />
-                <path
-                  d="M66 91L82 107L116 68"
-                  stroke="#161A1D"
-                  strokeWidth="10"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                <circle cx="143" cy="31" r="13" fill="#D6335C" stroke="#161A1D" strokeWidth="4" />
-                <path d="M139 31L142 34L148 27" stroke="#FFFFFF" strokeWidth="2.8" strokeLinecap="round" />
-              </svg>
+              <img
+                src={flakeprintLogo}
+                alt="Flakeprint"
+                style={{
+                  width: '184px',
+                  height: '184px',
+                  borderRadius: '50%',
+                  objectFit: 'cover',
+                  position: 'relative',
+                  zIndex: 2,
+                  boxShadow: '0 16px 36px rgba(0, 0, 0, 0.35)',
+                }}
+              />
               <span className="landing-art-label">
                 SAME-COMMIT
                 <br />

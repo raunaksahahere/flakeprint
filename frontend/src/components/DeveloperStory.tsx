@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import flakeprintLogo from '../assets/flakeprint-logo.png';
 
 interface PathStep {
   id: string;
@@ -20,10 +21,11 @@ function StepLogo({ id }: { id: string }) {
   switch (id) {
     case 'dev':
       return (
-        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <circle cx="12" cy="8" r="3.5" stroke="currentColor" strokeWidth="1.8" />
-          <path d="M5 19.5C5.8 16.2 8.6 14.5 12 14.5C15.4 14.5 18.2 16.2 19 19.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-        </svg>
+        <img
+          src={flakeprintLogo}
+          alt="Developer"
+          style={{ width: '42px', height: '42px', borderRadius: '50%', objectFit: 'cover' }}
+        />
       );
     case 'shard':
       return (
