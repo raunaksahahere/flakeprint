@@ -11,7 +11,7 @@ Rules for every session:
 - Ask before publishing to new places or enabling paid services.
 - Hosting (Vercel) is deferred: the owner will do it later.
 
-**Overall: M1–M16 ✅ (owner-only items open: Render + Vercel deploys, GitHub OAuth App, Marketplace listing, MCP Registry publish) — latest release v0.8.0.**
+**Overall: M1–M16 ✅ (owner-only items open: Render + Vercel deploys, GitHub OAuth App, Marketplace listing, ) — latest release v0.8.0, listed on the MCP Registry.**
 
 ## Milestone checklist
 
@@ -183,7 +183,7 @@ Written on 2026-11-28, after v0.1.0. Milestones are in dependency order. Each se
 - [x] Local: `flakeprint mcp` (stdio; `--cwd`, `--backend`, `--no-run`). Local tools run the CLI as a child process so stdout stays clean JSON-RPC.
 - [x] Tools: analyze, overview, list/get tests, explain (facts + optional Gemini), repo report, analytics, org, sync, stress, job, ticket; local analyze/report/run_tests/doctor/setup/quarantine. Prompts for report and explanation.
 - [x] `flakeprint-mcp.mcpb` (validated with `@anthropic-ai/mcpb` 2.1.2, reproducible SHA-256) and registry `server.json` (validated against the 2025-12-11 schema) attached by `release.yml`.
-- [ ] **(owner)** Publish to the MCP Registry: `gh release download v0.8.0 -p server.json`, `mcp-publisher login github`, `mcp-publisher publish`. Set the repo variable `FLAKEPRINT_MCP_URL` first to include the hosted URL (or regenerate with `scripts/mcp-server-json.mjs`).
+- [x] Published to the MCP Registry 2026-11-28 (`io.github.raunaksahahere/flakeprint` 0.8.0, active, hosted + mcpb). For later versions: `gh release download v0.8.0 -p server.json`, `mcp-publisher login github`, `mcp-publisher publish`. Set the repo variable `FLAKEPRINT_MCP_URL` first to include the hosted URL (or regenerate with `scripts/mcp-server-json.mjs`).
 
 ### Positioning (§17; no code)
 - [ ] Before launch, verify claims about competitors and about native GitHub flaky-test support. Measure time saved before advertising it.
