@@ -283,3 +283,84 @@ describe('pull request integration', () => {
     }
   }, 60_000);
 });
+
+describe('quarantine', () => {
+  const q = (entries: string) => `version: 1\nmode: report\nbranches:\n  main: enforce\nentries:\n${entries}`;
+  const entry = (name: string, fp?: string) =>
+    `  - test: "test/demo.test.js::test::${name}*"\n${fp ? `    fingerprint: ${fp}\n` : ''}    reason: known\n    owner: "@acme/qa"\n    approver: "@lead"\n    since: "${new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)}"\n    expires: "${new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10)}"\n`;
+
+  it('enforce: all failures quarantined → step passes, original outcome kept and recorded; changed fingerprint → not covered', () => {
+    const remote = bareRemote();
+    const ws = tmp('fp-ws-');
+    runDemoTests(ws, 1);
+    // Learn the real fingerprints from a dry run.
+    const probe = runAction({ ws, remote: remote.url, attempt: 1, inputs: { 'dry-run': 'true', 'test-outcome': 'failure' } });
+    const fps = Object.fromEntries((probe.report.report.findings as any[]).map((f) => [f.name.split(':')[0], f.fingerprints[0]]));
+    mkdirSync(join(ws, '.flakeprint'), { recursive: true });
+    writeFileSync(join(ws, '.flakeprint/quarantine.yml'), q(entry('demo flaky', fps['demo flaky']) + entry('demo control', fps['demo control'])));
+    const ok = runAction({ ws, remote: remote.url, attempt: 1, inputs: { 'test-outcome': 'failure' } });
+    expect(ok.code, ok.stdout).toBe(0);
+    expect(ok.outputs['original-outcome']).toBe('failure');
+    expect(ok.outputs['effective-outcome']).toBe('success');
+    expect(ok.outputs['quarantined-failures']).toBe('2');
+    expect(ok.summary).toContain('every failure is quarantined');
+    expect(ok.report.attempt.quarantine).toMatchObject({ mode: 'enforce', suppressed: true, originalOutcome: 'failure' });
+
+    writeFileSync(join(ws, '.flakeprint/quarantine.yml'), q(entry('demo flaky', fps['demo flaky']) + entry('demo control', 'fp_000000000000')));
+    const changed = runAction({ ws, remote: remote.url, attempt: 1, runId: '9002', inputs: { 'test-outcome': 'failure' } });
+    expect(changed.code).toBe(1);
+    expect(changed.stdout).toContain('could be hiding a real regression');
+    expect(changed.outputs['effective-outcome']).toBe('failure');
+
+    // report mode never changes the outcome
+    const report = runAction({ ws, remote: remote.url, attempt: 1, runId: '9003', inputs: { 'test-outcome': 'failure', quarantine: 'report' } });
+    expect(report.code).toBe(1);
+  });
+
+  it('quarantine-propose opens one PR for repeat flakes only', async () => {
+    const remote = bareRemote();
+    // Two commits where "demo flaky" fails then passes.
+    for (const [sha, run] of [['a'.repeat(40), '100'], ['b'.repeat(40), '200']] as const) {
+      for (const attempt of [1, 2]) {
+        const ws = tmp('fp-ws-');
+        runDemoTests(ws, attempt);
+        runAction({ ws, remote: remote.url, attempt, runId: run, inputs: { 'test-outcome': 'failure' }, env: { GITHUB_SHA: sha } });
+      }
+    }
+    const calls: Array<{ method: string; url: string; body: any }> = [];
+    const server = createServer((req, res) => {
+      let data = '';
+      req.on('data', (c) => (data += c));
+      req.on('end', () => {
+        calls.push({ method: req.method!, url: req.url!, body: data ? JSON.parse(data) : undefined });
+        res.setHeader('content-type', 'application/json');
+        const u = req.url!;
+        if (u === '/repos/acme/shop') return res.end('{"default_branch":"main"}');
+        if (u === '/repos/acme/shop/git/ref/heads/main') return res.end('{"object":{"sha":"abc"}}');
+        if (req.method === 'GET' && (u.startsWith('/repos/acme/shop/git/ref/heads/flakeprint') || u.startsWith('/repos/acme/shop/contents/'))) {
+          res.statusCode = 404;
+          return res.end('{"message":"Not Found"}');
+        }
+        if (req.method === 'GET' && u.startsWith('/repos/acme/shop/pulls')) return res.end('[]');
+        if (u === '/repos/acme/shop/pulls') return res.end('{"number":12,"html_url":"https://github.com/acme/shop/pull/12"}');
+        res.end('{}');
+      });
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    try {
+      const ws = tmp('fp-ws-');
+      const r = await runActionAsync({ ws, remote: remote.url, attempt: 1, inputs: { mode: 'quarantine-propose' }, env: { GITHUB_API_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}` } });
+      expect(r.code, r.stdout).toBe(0);
+      expect(r.outputs['quarantine-proposed']).toBe('1');
+      expect(r.outputs['quarantine-pr']).toBe('https://github.com/acme/shop/pull/12');
+      const put = calls.find((c) => c.method === 'PUT')!;
+      expect(put.url).toBe('/repos/acme/shop/contents/.flakeprint/quarantine.yml');
+      const yaml = Buffer.from(put.body.content, 'base64').toString('utf8');
+      expect(yaml).toContain('demo flaky');
+      expect(yaml).not.toContain('demo control'); // broken, never flaky
+      expect(calls.find((c) => c.method === 'POST' && c.url === '/repos/acme/shop/git/refs')!.body.ref).toBe('refs/heads/flakeprint/quarantine-proposal');
+    } finally {
+      server.close();
+    }
+  }, 60_000);
+});

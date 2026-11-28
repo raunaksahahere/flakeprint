@@ -17,13 +17,15 @@ import {
   settingsKey,
   shardPath,
 } from '@flakeprint/core';
-import type { AnalysisReport, AttemptRecord, AttemptShard, ParsedReport, StatusPolicy } from '@flakeprint/core';
+import type { AnalysisReport, AttemptRecord, AttemptShard, ParsedReport, QuarantineEvaluation, QuarantineMode, StatusPolicy } from '@flakeprint/core';
 import { buildSettings, parseTestOutcome, readContext, readEnv, resolveJobUrl, runLinks } from './context.ts';
 import { createHash } from 'node:crypto';
 import { HistoryStore, ReadOnlyError } from './history.ts';
 import { renderSummary } from './summary.ts';
 import { Api } from './api.ts';
 import { setCommitStatus, upsertStickyComment } from './pr.ts';
+import { applyQuarantine, loadQuarantine, quarantineSummary } from './quarantine.ts';
+import { proposeQuarantine } from './propose.ts';
 
 const MAX_REPORT_BYTES = 50 * 1024 * 1024;
 
@@ -52,6 +54,7 @@ export async function run(): Promise<void> {
 
   const mode = (core.getInput('mode') || 'both').trim();
   if (mode === 'compact') return runCompact();
+  if (mode === 'quarantine-propose') return runPropose();
   if (!['record', 'analyze', 'both'].includes(mode)) throw new Error(`input "mode" must be record, analyze, both or compact, got "${mode}"`);
   const token = core.getInput('token');
   if (token) core.setSecret(token);
@@ -124,6 +127,26 @@ export async function run(): Promise<void> {
   };
   if (ctx.prNumber !== undefined) attempt.prNumber = ctx.prNumber;
   if (ctx.runNumber !== undefined) attempt.runNumber = ctx.runNumber;
+  // Quarantine: evaluated on this attempt's own results and recorded with it (audit trail).
+  let qEval: QuarantineEvaluation | undefined;
+  let suppressed = false;
+  const qOverride = choice<QuarantineMode | 'auto'>('quarantine', ['auto', 'off', 'report', 'enforce'] as const, 'auto');
+  if (qOverride !== 'off') {
+    const q = await loadQuarantine(ctx.workspace, core.getInput('quarantine-file')).catch((e: Error) => {
+      warn(`quarantine file unreadable: ${e.message}`);
+      return undefined;
+    });
+    if (q) {
+      qEval = applyQuarantine(q, results, attempt.env?.branch ?? '', qOverride, warn);
+      const failing = results.filter((r) => r.outcome === 'failed' || r.outcome === 'error').length;
+      suppressed = qEval.mode === 'enforce' && testOutcome === 'failure' && failing > 0 && qEval.uncovered.length === 0 && qEval.covered.length === failing;
+      attempt.quarantine = { mode: qEval.mode, covered: qEval.covered.map((c) => c.testId), fingerprintChanged: qEval.fingerprintChanged.map((f) => f.testId), originalOutcome: testOutcome, suppressed };
+    }
+  }
+  core.setOutput('original-outcome', testOutcome);
+  core.setOutput('quarantined-failures', String(qEval?.covered.length ?? 0));
+  core.setOutput('effective-outcome', suppressed ? 'success' : testOutcome);
+
   const shard: AttemptShard = { attempt, results };
   const path = shardPath(attempt);
   core.info(`Parsed ${results.length} test results from ${reportFiles.length} report(s); settings key ${attempt.settingsKey}`);
@@ -197,20 +220,55 @@ export async function run(): Promise<void> {
     }
   }
   // 3b. Pull-request comment (sticky, edited in place), preview file and commit status.
-  await prIntegration({ ctx, token, report, warn });
+  await prIntegration({ ctx, token, report, warn, extra: qEval && (qEval.covered.length || qEval.fingerprintChanged.length || qEval.expired.length) ? [quarantineSummary(qEval, suppressed)] : [] });
 
-  const summary = renderSummary({ ...(report ? { report } : {}), attempt, shardPath: path, writeStatus, dataBranch, reportFiles, warnings });
+  const summary = renderSummary({ ...(report ? { report } : {}), attempt, shardPath: path, writeStatus, dataBranch, reportFiles, warnings }) + (qEval ? '\n' + quarantineSummary(qEval, suppressed) : '');
   if (process.env.GITHUB_STEP_SUMMARY) await core.summary.addRaw(summary).write();
   else core.info(summary);
 
   // 4. Keep the real test exit status. Flakeprint never turns a failed test step green.
-  if (testOutcome === 'failure' && failOnTestFailure) {
+  if (suppressed) {
+    core.notice(`The test step failed, but all ${qEval!.covered.length} failure(s) are quarantined (mode enforce). Original outcome: failure (recorded).`, { title: 'Flakeprint: quarantined failures only' });
+  } else if (testOutcome === 'failure' && failOnTestFailure) {
     core.setFailed(`The test step failed (test-outcome=failure). Flakeprint keeps that result; see the job summary for which failures are flaky.`);
   }
 }
 
 function listInput(name: string): string[] {
   return core.getInput(name).split(/[\n,]/).map((x) => x.trim()).filter(Boolean);
+}
+
+/** `mode: quarantine-propose` — open a PR that adds repeat-flaky tests to the quarantine file. */
+async function runPropose(): Promise<void> {
+  const token = core.getInput('token');
+  if (token) core.setSecret(token);
+  const ctx = readContext();
+  const dir = await mkdtemp(join(ctx.temp, 'flakeprint-'));
+  const store = new HistoryStore({ dir, remoteUrl: process.env.FLAKEPRINT_REMOTE_URL || `${ctx.serverUrl}/${ctx.repo}.git`, branch: core.getInput('data-branch') || 'flakeprint-data', ...(token ? { token } : {}), log: (m) => core.info(m) });
+  try {
+    await store.init();
+    const { shards, snapshots } = await store.loadAll();
+    const raw = [...shards.values(), ...[...snapshots.values()].flat()];
+    const all = applyRenames(raw, detectRenames(raw));
+    const r = await proposeQuarantine({
+      api: new Api({ apiUrl: ctx.apiUrl, token }),
+      repo: ctx.repo,
+      workspace: ctx.workspace,
+      shards: all,
+      file: core.getInput('quarantine-file'),
+      minFlipCommits: Math.max(2, intInput('quarantine-min-flips', 2)),
+      days: Math.max(1, intInput('quarantine-days', 14)),
+      dryRun: boolInput('dry-run', false),
+      log: (m) => core.info(m),
+    });
+    core.setOutput('quarantine-proposed', String(r.proposed.length));
+    if (r.pr) core.setOutput('quarantine-pr', r.pr.url);
+    const line = r.proposed.length ? `Proposed ${r.proposed.length} quarantine entr${r.proposed.length === 1 ? 'y' : 'ies'}${r.pr ? ` in ${r.pr.url} (${r.pr.action})` : ' (dry run)'}.` : 'No test qualifies for quarantine (needs repeated same-commit flips).';
+    core.info(line);
+    if (process.env.GITHUB_STEP_SUMMARY) await core.summary.addRaw(`## Flakeprint quarantine proposal\n\n${line}\n\n${r.proposed.map((e) => `- \`${e.test}\` — ${e.reason}`).join('\n')}\n`).write();
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+  }
 }
 
 /** `mode: compact` — roll old shards into monthly snapshots, expire past retention, delete data. */
@@ -247,12 +305,12 @@ function choice<T extends string>(name: string, allowed: readonly T[], def: T): 
   return v;
 }
 
-async function prIntegration(o: { ctx: ReturnType<typeof readContext>; token: string; report: AnalysisReport | undefined; warn: (m: string) => void }) {
+async function prIntegration(o: { ctx: ReturnType<typeof readContext>; token: string; report: AnalysisReport | undefined; warn: (m: string) => void; extra?: string[] }) {
   const { ctx, token, report, warn } = o;
   const commentMode = choice('pr-comment', ['auto', 'always', 'off'] as const, 'auto');
   const policy = choice<StatusPolicy>('status-check', ['off', 'warn', 'block'] as const, 'off');
   const previewPath = core.getInput('comment-preview').trim();
-  const body = report ? renderPrComment(report) : undefined;
+  const body = report ? renderPrComment(report, { extraSections: o.extra ?? [] }) : undefined;
   if (body && previewPath) {
     await writeFile(previewPath, body);
     core.setOutput('comment-preview', previewPath);

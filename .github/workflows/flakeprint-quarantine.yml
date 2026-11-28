@@ -1,0 +1,17 @@
+# Weekly: propose quarantine entries for tests that flipped on several commits. A human reviews the PR.
+name: flakeprint-quarantine
+on:
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  propose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./
+        with:
+          mode: quarantine-propose

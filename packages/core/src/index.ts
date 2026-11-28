@@ -29,3 +29,5 @@ export { categorize, patternSummary, recommend, recoveryVerified, compareExecuti
 export type { PatternCategory, PatternSummary, Recommendation, Advice, AttemptComparison, EvidenceCapsule, FlakeDebtItem } from './insights.ts';
 export { scanWorkflow, suggestStep, frameworkHint } from './setup.ts';
 export type { WorkflowScan } from './setup.ts';
+export { QUARANTINE_FILE, DEFAULT_QUARANTINE, parseQuarantine, modeForBranch, entryStatus, evaluateQuarantine, proposeEntries, renderQuarantine, exportQuarantine, quarantineImpact } from './quarantine.ts';
+export type { QuarantineMode, QuarantineEntry, QuarantineConfig, QuarantineEvaluation, EntryStatus } from './quarantine.ts';
