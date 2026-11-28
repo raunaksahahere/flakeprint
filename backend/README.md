@@ -12,6 +12,7 @@ dashboard work without it; the backend adds what needs a long-running service:
 | Org-wide analytics across repositories | `GET /api/v1/orgs/{org}/overview` |
 | Orchestrate stress runs across environments: dispatches the reusable `stress.yml` matrix (Linux/Windows/macOS × env) | `POST /api/v1/repos/{owner}/{repo}/stress`, then `GET /api/v1/jobs/{id}` |
 | Optional AI explanation of a test's evidence (Gemini 3.8 Flash by default) — facts and AI hypotheses kept separate | `POST …/tests/{idHash}/explain`, `POST /api/v1/explain` |
+| Optional AI fix proposal for one test file: search/replace edits for a human to review; nothing is written anywhere | `POST /api/v1/fix` |
 | Create a Jira or Linear issue for a flaky test | `POST …/tests/{idHash}/ticket` `{ "provider": "jira" \| "linear" }` |
 | Admin: sign in with GitHub, audit log, retention | `GET /admin`, `GET /api/v1/audit`, `POST /api/v1/admin/prune` |
 | MCP server for AI assistants (Streamable HTTP, stateless; same rules as the REST API) — see [docs/mcp.md](../docs/mcp.md) | `POST /mcp` |
@@ -48,6 +49,32 @@ stress run or open a ticket, without a key. Only admin pages need a sign-in.
   labels), never source code or tokens. The model is told to give hypotheses, not a diagnosis, and its
   output is shown separately from the observed facts. Results are cached per evidence hash.
 - Repeating a ticket request for the same test returns the existing issue instead of a duplicate.
+- **Fix proposals** (`POST /api/v1/fix`) get the facts plus the one test file the client sends, and
+  return edits only. The backend never touches the repository: the caller checks that each edit
+  applies and opens any pull request with its own GitHub token. They use the `ai` limit (cached
+  proposals don't count) and are audited as `fix-proposal`.
+
+### Fix proposals
+
+```
+POST /api/v1/fix
+{ "repo": "owner/name", "facts": <as for /api/v1/explain>, "path": "test/cart.test.js", "content": "<the test file>" }
+```
+
+`path` is relative (no `..`, no leading `/`, at most 300 characters); `content` is at most 400 lines
+and 40000 characters, with no NUL bytes. Anything else is a 400. The answer:
+
+```
+{ "aiStatus": "up" | "down", "model": "…", "servedBy": "…",
+  "fix": { "summary": "…", "edits": [{ "search": "…", "replace": "…" }], "rationale": "…", "confidence": "low" | "medium" } | null,
+  "disclaimer": "…" }
+```
+
+Each `search` should be an exact snippet that occurs once in the file. The backend checks only the
+shape of the answer (strings, at most 20 edits, no empty `search`), not that the edits apply. `edits`
+may be empty when the model sees no safe change. `aiStatus: "down"` (and `fix: null`) means neither
+model gave an answer that fits the schema. The file content, test names and error messages go to the
+model as untrusted data.
 
 ## Configuration
 

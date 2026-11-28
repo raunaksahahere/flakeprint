@@ -1,4 +1,5 @@
 import { requirePageSession } from '@/features/auth/guard';
+import { FixPrefs } from '@/features/actions/sections';
 import { RepoList } from '@/features/repos/RepoList';
 import { accessibleRepos } from '@/features/repos/repos';
 
@@ -16,6 +17,8 @@ export default async function ReposPage() {
       <p>
         <a href={installUrl}>Add or change repositories</a>
       </p>
+      <h2>Your preferences</h2>
+      <FixPrefs />
     </>
   );
 }

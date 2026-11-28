@@ -1,14 +1,15 @@
 /**
  * Acceptance: the production build (`next build` + `next start`) against a fake GitHub.
  * Covers sign-in (state + PKCE), the installation ∩ user repository picker, access control,
- * the live run page API (real job/step progress → report), token refresh and sign-out.
+ * the live run page API (real job/step progress → report), token refresh, sign-out and the
+ * repo actions (sync, stress dispatch, propose fix) with their logs.
  */
 import { execFileSync, spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { createServer } from 'node:net';
 import { resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { CLIENT_ID, CLIENT_SECRET, OWNER, RUN_ID, addShard, demoShard, startMockGitHub } from '../mock-github';
+import { CLIENT_ID, CLIENT_SECRET, OWNER, RUN_ID, SHA, addShard, demoShard, startMockGitHub } from '../mock-github';
 import type { MockState } from '../mock-github';
 
 const WEB = resolve(import.meta.dirname, '../..');
@@ -349,5 +350,210 @@ describe('dashboard v2', () => {
     const health = await (await get(new Jar(), '/api/health')).json();
     expect(health.status).toBe('ok');
     expect(health.github.requests).toBeGreaterThan(0);
+  });
+});
+
+/** Submits a rendered Server Action form the way a browser without JS does (multipart POST to the page). */
+async function submit(jar: Jar, html: string, pagePath: string, button: string, values: Record<string, string> = {}, origin = base) {
+  const form = [...html.matchAll(/<form[^>]*>([\s\S]*?)<\/form>/g)].map((m) => m[1]!).find((f) => f.includes(`aria-label="${button}"`));
+  expect(form, button).toBeDefined();
+  const decode = (v: string) => v.replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  const fd = new FormData();
+  for (const [, attrs] of form!.matchAll(/<input([^>]*)>/g)) {
+    const a = Object.fromEntries([...attrs!.matchAll(/([\w$:-]+)(?:="([^"]*)")?/g)].map((x) => [x[1]!, decode(x[2] ?? '')]));
+    if (a.name) fd.set(a.name, a.value ?? '');
+  }
+  for (const [k, v] of Object.entries(values)) fd.set(k, v);
+  const r = await get(jar, pagePath, { method: 'POST', body: fd, headers: { origin } });
+  return { status: r.status, html: (await r.text()).replace(/<!-- -->/g, '') };
+}
+
+describe('repo actions (user token, write access only)', () => {
+  const RUNS = '/repos/acme/shop/runs';
+  const FILE = "it('payment webhook arrives before timeout', async () => {\n  const TIMEOUT_MS = 500;\n  await waitForWebhook(TIMEOUT_MS);\n});\n";
+  let idHash = '';
+  let testPath = '';
+  const name = 'demo flaky: payment webhook arrives before timeout';
+  const fixButton = `Propose fix for ${name}`;
+  const page = async (jar: Jar, p: string) => {
+    const r = await get(jar, p);
+    expect(r.status, p).toBe(200);
+    return (await r.text()).replace(/<!-- -->/g, '');
+  };
+  const githubWrites = () => state.writes.filter((w) => w.path.startsWith('/repos/'));
+
+  beforeAll(async () => {
+    const jar = await signIn();
+    const json = await (await get(jar, '/api/repos/acme/shop/export?format=json')).json();
+    idHash = json.tests.find((t: { health: string }) => t.health === 'flaky').idHash;
+    testPath = `/repos/acme/shop/tests/${idHash}`;
+    state.files.set('test/demo.test.js', FILE);
+    state.stressRuns = [{ id: 555, html_url: `${state.baseUrl}/acme/shop/actions/runs/555`, status: 'completed', conclusion: 'success', head_branch: 'main', created_at: '2026-11-28T11:00:00Z', triggering_actor: { login: 'octo-dev' } }];
+  });
+
+  it('without push permission: no buttons, a note, and replayed actions are refused server-side', async () => {
+    const jar = await signIn();
+    const runsHtml = await page(jar, RUNS);
+    const testHtml = await page(jar, testPath);
+    expect(runsHtml).toContain('aria-label="Run stress on acme/shop"');
+    expect(testHtml).toContain(`aria-label="${fixButton}"`);
+    state.noPush.add('acme/shop');
+    try {
+      const before = state.writes.length;
+      for (const html of [await page(jar, RUNS), await page(jar, testPath)]) {
+        expect(html).toContain('You need write access to acme/shop to run actions.');
+        expect(html).not.toMatch(/aria-label="(Sync|Run stress on|Propose fix for) /);
+      }
+      for (const [p, html, button] of [[RUNS, runsHtml, 'Run stress on acme/shop'], [RUNS, runsHtml, 'Sync acme/shop'], [testPath, testHtml, fixButton]] as const) {
+        // The page re-renders without the form, so the refusal is in the action's form state.
+        expect((await submit(jar, html, p, button)).html).toContain('{"ok":false,"message":"You need write access to acme/shop to run actions."}');
+      }
+      expect(state.writes.length).toBe(before);
+    } finally {
+      state.noPush.delete('acme/shop');
+    }
+  });
+
+  it('sync calls the backend; stress dispatches with the user token after validating inputs; same origin only', async () => {
+    const jar = await signIn();
+    const html = await page(jar, RUNS);
+
+    const sync = await submit(jar, html, RUNS, 'Sync acme/shop');
+    expect(sync.html).toContain('Sync queued for acme/shop (job 7)');
+    const call = state.writes.at(-1)!;
+    expect([call.path, call.auth]).toEqual(['/backend/api/v1/repos/acme/shop/sync', undefined]);
+
+    const before = state.writes.length;
+    expect((await submit(jar, html, RUNS, 'Run stress on acme/shop', { runs: '11' })).html).toContain('Runs must be a whole number from 1 to 10.');
+    expect((await submit(jar, html, RUNS, 'Run stress on acme/shop', { ref: '../main' })).html).toContain('Invalid ref');
+    expect((await submit(jar, html, RUNS, 'Run stress on acme/shop', {}, 'https://evil.example')).status).toBeGreaterThanOrEqual(400);
+    expect(state.writes.length).toBe(before);
+
+    const ok = await submit(jar, html, RUNS, 'Run stress on acme/shop', { runs: '3', ref: 'main' });
+    expect(ok.html).toContain('Dispatched stress.yml on main with 3 run(s).');
+    expect(ok.html).toContain(`href="${state.baseUrl}/acme/shop/actions/workflows/stress.yml"`);
+    const d = state.writes.at(-1)!;
+    expect([d.method, d.path, d.body]).toEqual(['POST', '/repos/acme/shop/actions/workflows/stress.yml/dispatches', { ref: 'main', inputs: { runs: '3' } }]);
+    expect(d.auth).toMatch(/^Bearer ghu_mocktoken/);
+  });
+
+  it('logs: stress runs and labelled fix PRs/issues render; errors show as text', async () => {
+    state.issues = [
+      { number: 90, title: 'Flakeprint: proposed fix for x', body: '<!-- flakeprint-fix:aaaa -->', state: 'open', draft: true, pull_request: { merged_at: null }, user: { login: 'other-dev' }, labels: [{ name: 'flakeprint-fix' }], html_url: `${state.baseUrl}/acme/shop/pull/90`, created_at: '2026-11-28T12:00:00Z' },
+      { number: 89, title: 'Flakeprint: fix needed for y', body: '', state: 'closed', user: { login: 'octo-dev' }, labels: [{ name: 'flakeprint-fix' }], html_url: `${state.baseUrl}/acme/shop/issues/89`, created_at: '2026-11-27T12:00:00Z' },
+      { number: 88, title: 'unrelated bug', body: '', state: 'open', user: { login: 'octo-dev' }, labels: [], html_url: `${state.baseUrl}/acme/shop/issues/88`, created_at: '2026-11-27T12:00:00Z' },
+    ];
+    const jar = await signIn();
+    const html = await page(jar, RUNS);
+    for (const s of ['Stress runs', '/actions/runs/555', 'success', 'Fix PRs and issues', '#90', '>draft<', 'other-dev', '#89', 'closed']) expect(html, s).toContain(s);
+    expect(html).not.toContain('unrelated bug');
+
+    state.failures['GET /repos/acme/shop/issues'] = 403;
+    const stressRuns = state.stressRuns;
+    state.stressRuns = undefined;
+    try {
+      const broken = await page(jar, RUNS);
+      expect(broken).toContain('Could not load fix PRs and issues: GitHub API 403');
+      expect(broken).toContain('No <code>stress.yml</code> workflow in this repository.');
+    } finally {
+      delete state.failures['GET /repos/acme/shop/issues'];
+      state.stressRuns = stressRuns;
+      state.issues = [];
+    }
+  });
+
+  it('fp_prefs: own limit, validated on save and on read', async () => {
+    const jar = await signIn();
+    const html = await page(jar, '/repos');
+    expect(html).toMatch(/name="fixPrLimit"[^>]*value="10"/);
+    expect((await submit(jar, html, '/repos', 'Save fix PR limit', { fixPrLimit: '51' })).html).toContain('Max open fix PRs must be a whole number from 0 to 50.');
+    expect((await submit(jar, html, '/repos', 'Save fix PR limit', { fixPrLimit: '2.5' })).html).toContain('Max open fix PRs must be a whole number from 0 to 50.');
+    expect(jar.cookies.has('fp_prefs')).toBe(false);
+    expect((await submit(jar, html, '/repos', 'Save fix PR limit', { fixPrLimit: '4' })).html).toContain('Saved: at most 4 open fix PRs');
+    expect(jar.cookies.get('fp_prefs')).toBe('4');
+    expect(await page(jar, '/repos')).toMatch(/name="fixPrLimit"[^>]*value="4"/);
+    jar.cookies.set('fp_prefs', 'not-a-number');
+    expect(await page(jar, '/repos')).toMatch(/name="fixPrLimit"[^>]*value="10"/);
+  });
+
+  it('propose fix: AI down writes nothing; happy path opens a labelled draft PR; then dedupe', async () => {
+    const jar = await signIn();
+    const html = await page(jar, testPath);
+
+    let before = githubWrites().length;
+    const down = await submit(jar, html, testPath, fixButton);
+    expect(down.html).toContain('AI unavailable, try later');
+    expect(githubWrites().length).toBe(before);
+
+    state.fixAnswer = { aiStatus: 'up', model: 'gemini-3.8-flash', servedBy: 'gemini-3.8-flash', disclaimer: 'AI-generated.', fix: { summary: 'Wait longer for the webhook', edits: [{ search: 'TIMEOUT_MS = 500', replace: 'TIMEOUT_MS = 5000' }], rationale: 'Fails only when the webhook is slow.', confidence: 'medium' } };
+    const ok = await submit(jar, html, testPath, fixButton);
+    expect(ok.html).toContain('Opened draft PR #100: Wait longer for the webhook');
+    expect(ok.html).toContain(`href="${state.baseUrl}/acme/shop/pull/100"`);
+    const ask = state.writes.find((w) => w.path === '/backend/api/v1/fix' && w.body.content === FILE)!;
+    expect(ask.body).toMatchObject({ repo: 'acme/shop', path: 'test/demo.test.js', facts: { test: { name } } });
+    expect(ask.auth).toBeUndefined();
+    expect(state.labels.has('flakeprint-fix')).toBe(true);
+    expect(state.branches.get(`flakeprint/fix-${idHash}`)).toBe(SHA);
+    const commit = state.commits.at(-1)!;
+    expect(commit).toMatchObject({ branch: `flakeprint/fix-${idHash}`, path: 'test/demo.test.js', content: FILE.replace('500', '5000') });
+    expect(commit.sha).toMatch(/^[0-9a-f]{40}$/);
+    const pr = state.issues.find((i) => i.number === 100)!;
+    expect(pr).toMatchObject({ draft: true, head: `flakeprint/fix-${idHash}`, base: 'main', title: `Flakeprint: proposed fix for ${name}`, labels: [{ name: 'flakeprint-fix' }] });
+    expect(pr.body).toContain(`<!-- flakeprint-fix:${idHash} -->`);
+    expect(pr.body).toContain('Proposed by Flakeprint on behalf of @octo-dev. Never merged automatically');
+    expect(pr.body).toContain('Confidence:** medium');
+    expect(githubWrites().every((w) => w.auth?.startsWith('Bearer ghu_mocktoken'))).toBe(true);
+
+    before = state.writes.length;
+    const again = await submit(jar, html, testPath, fixButton);
+    expect(again.html).toContain('Already proposed: #100 (PR, open).');
+    expect(state.writes.length).toBe(before);
+  });
+
+  it('propose fix: invalid edits open an issue; the per-user limit stops; a 403 names the permission', async () => {
+    const jar = await signIn();
+    const html = await page(jar, testPath);
+    state.issues = [];
+
+    state.fixAnswer = { aiStatus: 'up', model: 'm', disclaimer: '', fix: { summary: 'Retry', edits: [{ search: 'not in the file', replace: 'x' }], rationale: 'r', confidence: 'low' } };
+    const issue = await submit(jar, html, testPath, fixButton);
+    expect(issue.html).toMatch(/Opened issue #\d+ instead of a PR because the proposed edits could not be applied/);
+    const it = state.issues[0]!;
+    expect(it.pull_request).toBeUndefined();
+    expect(it.labels).toEqual([{ name: 'flakeprint-fix' }]);
+    expect(it.body).toContain(`<!-- flakeprint-fix:${idHash} -->`);
+    expect(it.body).toContain('```\n[\n  {\n    "search": "not in the file"');
+
+    // Three open fix PRs by this user (other tests), one by someone else; limit 2.
+    const mine = (n: number, login = 'octo-dev') => ({ number: n, title: 't', body: `<!-- flakeprint-fix:other${n} -->`, state: 'open' as const, draft: true, pull_request: { merged_at: null }, user: { login }, labels: [{ name: 'flakeprint-fix' }], html_url: `${state.baseUrl}/acme/shop/pull/${n}`, created_at: '2026-11-28T12:00:00Z' });
+    state.issues = [mine(1), mine(2), mine(3), mine(4, 'other-dev')];
+    const prefs = await page(jar, '/repos');
+    await submit(jar, prefs, '/repos', 'Save fix PR limit', { fixPrLimit: '2' });
+    const before = githubWrites().length;
+    const limited = await submit(jar, html, testPath, fixButton);
+    expect(limited.html).toContain('You have 3 open fix PRs (limit 2). Close or merge some, or raise your limit.');
+    expect(githubWrites().length).toBe(before);
+
+    // The limit covers open fix PRs in other repos too (GitHub search), not just this one.
+    state.issues = [];
+    state.searchOpenFixPrs = 5;
+    const elsewhere = await submit(jar, html, testPath, fixButton);
+    expect(elsewhere.html).toContain('You have 5 open fix PRs (limit 2).');
+    expect(githubWrites().length).toBe(before);
+    state.searchOpenFixPrs = 0;
+
+    await submit(jar, prefs, '/repos', 'Save fix PR limit', { fixPrLimit: '10' });
+    state.issues = [];
+    state.fixAnswer = { aiStatus: 'up', model: 'm', disclaimer: '', fix: { summary: 'Wait longer', edits: [{ search: '500', replace: '5000' }], rationale: 'r', confidence: 'low' } };
+    state.failures['POST /repos/acme/shop/pulls'] = 403;
+    try {
+      const denied = await submit(jar, html, testPath, fixButton);
+      expect(denied.html).toContain('the Flakeprint GitHub App needs Pull requests: Read &amp; write — ask the repo owner to approve the updated permissions');
+      // The earlier fix branch exists, so this attempt used a suffixed one.
+      expect([...state.branches.keys()].filter((b) => b.startsWith(`flakeprint/fix-${idHash}-`))).toHaveLength(1);
+      expect(state.issues).toHaveLength(0);
+    } finally {
+      delete state.failures['POST /repos/acme/shop/pulls'];
+    }
   });
 });
