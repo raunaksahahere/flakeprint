@@ -1,0 +1,45 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - name: Bundled action is up to date
+        run: git diff --exit-code -- packages/action/dist || (echo "::error::packages/action/dist is stale. Run 'pnpm build' and commit it." && exit 1)
+
+  # Flakeprint records its own core test suite (dogfooding).
+  dogfood:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push history to the flakeprint-data branch only
+      actions: read   # exact job links
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - id: tests
+        run: pnpm --filter @flakeprint/core exec vitest run --reporter=default --reporter=junit --outputFile.junit=../../reports/junit-core.xml
+      - uses: ./
+        if: ${{ !cancelled() }}
+        with:
+          results: reports/junit-*.xml
+          test-outcome: ${{ steps.tests.outcome }}
+          settings: suite=core

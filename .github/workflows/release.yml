@@ -1,0 +1,44 @@
+# Push a semver tag (vX.Y.Z) to release. This verifies the build, checks that the committed
+# bundle matches the source, publishes a GitHub release with notes from CHANGELOG.md and moves
+# the major tag (e.g. v0) so `uses: raunaksahahere/flakeprint@v0` gets the release.
+# Listing on GitHub Marketplace is a manual checkbox on the release page (see RELEASING.md).
+name: release
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - name: Committed bundle matches source
+        run: git diff --exit-code -- packages/action/dist
+      - name: Version in package.json matches tag
+        run: |
+          v="$(node -p "require('./package.json').version")"
+          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "::error::package.json version v$v != tag $GITHUB_REF_NAME"; exit 1; }
+      - name: Release notes from CHANGELOG.md
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          awk -v v="$v" '$0 ~ "^## \\[?"v"\\]?" {on=1; next} on && /^## / {exit} on {print}' CHANGELOG.md > notes.md
+          [ -s notes.md ] || { echo "::error::No CHANGELOG.md section for $v"; exit 1; }
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --title "Flakeprint $GITHUB_REF_NAME" --notes-file notes.md --verify-tag
+      - name: Move major tag
+        run: |
+          major="${GITHUB_REF_NAME%%.*}"
+          git tag -f "$major" "$GITHUB_REF_NAME"
+          git push -f origin "refs/tags/$major"
