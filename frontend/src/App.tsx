@@ -770,42 +770,54 @@ export function App() {
           <>
             <h2 className="global-header">Global Activities</h2>
 
-            <div className="kpi-black">
-              <div>
-                <div className="kpi-label">Total Projects</div>
-                <div className="kpi-num tabular">{PROJECTS.length}</div>
-                <div className="kpi-sub">{PROJECTS.length} active repositories</div>
+            <div className="kpi-black" tabIndex={0}>
+              <div className="kpi-top">
+                <div>
+                  <div className="kpi-label">Total Projects</div>
+                  <div className="kpi-num tabular">{PROJECTS.length}</div>
+                  <div className="kpi-sub">{PROJECTS.length} active repositories</div>
+                </div>
+                <span
+                  style={{
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    padding: '4px 10px',
+                    borderRadius: '999px',
+                    background: 'rgba(255,255,255,0.14)',
+                  }}
+                >
+                  Active
+                </span>
               </div>
-              <span
-                style={{
-                  fontSize: '11px',
-                  fontWeight: 700,
-                  padding: '4px 10px',
-                  borderRadius: '999px',
-                  background: 'rgba(255,255,255,0.14)',
-                }}
-              >
-                Active
-              </span>
+              <div className="stat-expand">
+                <div className="stat-big-value tabular">{PROJECTS.length} / {PROJECTS.length}</div>
+                <div className="stat-detail-note">4 flaky · 2 broken across all repos</div>
+              </div>
             </div>
 
-            <div className="kpi-lime">
-              <div>
-                <div className="kpi-label">Global Health</div>
-                <div className="kpi-num tabular">90.3%</div>
-                <div className="kpi-sub">Across 37 tracked shards</div>
+            <div className="kpi-lime" tabIndex={0}>
+              <div className="kpi-top">
+                <div>
+                  <div className="kpi-label">Global Health</div>
+                  <div className="kpi-num tabular">90.3%</div>
+                  <div className="kpi-sub">Across 37 tracked shards</div>
+                </div>
+                <span
+                  style={{
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    padding: '4px 10px',
+                    borderRadius: '999px',
+                    background: 'rgba(20,20,20,0.1)',
+                  }}
+                >
+                  +2.4%
+                </span>
               </div>
-              <span
-                style={{
-                  fontSize: '11px',
-                  fontWeight: 700,
-                  padding: '4px 10px',
-                  borderRadius: '999px',
-                  background: 'rgba(20,20,20,0.1)',
-                }}
-              >
-                +2.4%
-              </span>
+              <div className="stat-expand">
+                <div className="stat-big-value tabular">90.3%</div>
+                <div className="stat-detail-note">37 shards analyzed · +2.4% vs prior run</div>
+              </div>
             </div>
 
             <div className="feed-card">
