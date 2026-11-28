@@ -7,9 +7,9 @@
   --ink-light: #9ca0aa;
   --border: #e4e3dd;
   --lime: #ccff00;
-  --pink: #ff4d00;
-  --pink-soft: #ffe8de;
-  --orange: #ff4d00;
+  --crimson: #d6335c;
+  --crimson-soft: #f8dce4;
+  --orange: #161a1d;
   --radius-xl: 22px;
   --radius-lg: 18px;
   --radius-md: 14px;
@@ -90,7 +90,7 @@ pre {
   width: 34px;
   height: 34px;
   border-radius: 11px;
-  background: var(--orange);
+  background: var(--ink);
   display: grid;
   place-items: center;
   flex-shrink: 0;
@@ -319,7 +319,7 @@ pre {
   justify-content: space-between;
   gap: 14px;
   cursor: pointer;
-  border: 2px solid transparent;
+  border: 1.5px solid var(--border);
   text-align: left;
   transition: transform 120ms ease, border-color 120ms ease;
 }
@@ -337,8 +337,8 @@ pre {
 }
 
 .metric-card.pink {
-  background: var(--orange);
-  color: var(--bg-white);
+  background: var(--bg-white);
+  color: var(--ink);
 }
 
 .metric-card.dashed {
@@ -361,7 +361,11 @@ pre {
 }
 
 .metric-card.pink .card-kicker {
-  color: rgba(255, 255, 255, 0.85);
+  color: var(--crimson);
+}
+
+.metric-card.pink .card-big-num {
+  color: var(--crimson);
 }
 
 .card-main-row {
@@ -401,8 +405,8 @@ pre {
 }
 
 .metric-card.pink .card-foot-pill {
-  background: rgba(255, 255, 255, 0.2);
-  color: var(--bg-white);
+  background: var(--crimson-soft);
+  color: var(--crimson);
 }
 
 /* My Work / Findings List */
@@ -570,16 +574,16 @@ pre {
 }
 
 .stat-card.pink {
-  background: var(--orange);
+  background: var(--ink);
   color: var(--bg-white);
 }
 
 .stat-card.pink .stat-sub {
-  color: rgba(255, 255, 255, 0.85);
+  color: rgba(255, 255, 255, 0.72);
 }
 
 .stat-card.pink .stat-delta {
-  background: rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.16);
   color: var(--bg-white);
 }
 
@@ -680,10 +684,10 @@ pre {
 .bar-striped {
   background: repeating-linear-gradient(
     -45deg,
-    var(--orange),
-    var(--orange) 4px,
-    #ff884d 4px,
-    #ff884d 8px
+    var(--lime),
+    var(--lime) 4px,
+    #dfffa8 4px,
+    #dfffa8 8px
   );
 }
 

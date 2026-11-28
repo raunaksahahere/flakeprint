@@ -4,11 +4,11 @@ import { ACTION_INPUTS, STATE_SPECS, type FlakeState } from './data/flakeprintDa
 type MainView = 'home' | 'rules' | 'quickstart' | 'inputs';
 
 const ATTEMPT_DAYS = [
-  { label: 'Run', num: '#1', tip: 'checkout.test.ts failed (fp_9a4c2e1b)', h1: 54, h2: 32, c1: '#ccff00', c2: '#ff4d00' },
-  { label: 'Run', num: '#2', tip: 'checkout.test.ts passed on retry -> Flaky', h1: 38, h2: 68, c1: '#ff4d00', c2: '#ccff00' },
-  { label: 'Run', num: '#3', tip: 'FAIL -> PASS · checkout.test.ts', h1: 72, h2: 36, c1: 'striped', c2: '#ccff00' },
-  { label: 'Run', num: '#4', tip: 'SessionStoreTest intra-run retry', h1: 48, h2: 44, c1: '#ccff00', c2: '#ff4d00' },
-  { label: 'Run', num: '#5', tip: 'auth.test.ts 3rd consecutive failure', h1: 60, h2: 28, c1: '#ff4d00', c2: '#ccff00' },
+  { label: 'Run', num: '#1', tip: 'checkout.test.ts failed (fp_9a4c2e1b)', h1: 54, h2: 32, c1: '#161a1d', c2: '#d6335c' },
+  { label: 'Run', num: '#2', tip: 'checkout.test.ts passed on retry -> Flaky', h1: 38, h2: 68, c1: '#d6335c', c2: '#161a1d' },
+  { label: 'Run', num: '#3', tip: 'FAIL -> PASS · checkout.test.ts', h1: 72, h2: 36, c1: 'striped', c2: '#161a1d' },
+  { label: 'Run', num: '#4', tip: 'SessionStoreTest intra-run retry', h1: 48, h2: 44, c1: '#ccff00', c2: '#d6335c' },
+  { label: 'Run', num: '#5', tip: 'auth.test.ts 3rd consecutive failure', h1: 60, h2: 28, c1: '#d6335c', c2: '#161a1d' },
 ];
 
 export function App() {
@@ -126,11 +126,11 @@ export function App() {
               <span>unit</span>
             </div>
             <div className="space-sub">
-              <span className="dot" style={{ background: '#ff4d00' }} />
+              <span className="dot" style={{ background: '#d6335c' }} />
               <span>e2e</span>
             </div>
             <div className="space-sub">
-              <span className="dot" style={{ background: '#161a1d' }} />
+              <span className="dot" style={{ background: '#d6335c' }} />
               <span>acceptance</span>
             </div>
             <div className="space-sub" style={{ paddingLeft: '14px', marginTop: '6px' }}>
@@ -510,8 +510,8 @@ export function App() {
         <div className="stat-card pink">
           <div className="stat-left">
             <svg width="46" height="46" viewBox="0 0 46 46" fill="none" aria-hidden="true">
-              <circle cx="23" cy="23" r="17" stroke="rgba(22,26,29,0.2)" strokeWidth="6" strokeDasharray="3 3" />
-              <circle cx="23" cy="23" r="17" stroke="#161a1d" strokeWidth="6" strokeDasharray="44 64" strokeLinecap="butt" />
+              <circle cx="23" cy="23" r="17" stroke="rgba(255,255,255,0.16)" strokeWidth="6" strokeDasharray="3 3" />
+              <circle cx="23" cy="23" r="17" stroke="#ffffff" strokeWidth="6" strokeDasharray="44 64" strokeLinecap="butt" />
             </svg>
             <div>
               <div className="stat-label">Recovery streak</div>
