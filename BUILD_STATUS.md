@@ -11,7 +11,7 @@ Rules for every session:
 - Ask before publishing to new places or enabling paid services.
 - Hosting (Vercel) is deferred: the owner will do it later.
 
-**Overall: M1–M5 ✅ · M6–M12 ✅ · M13 🟡 · M14 🟡 · M15 🟡 — released v0.2.0 and v0.3.0. See session 3 log for what is left.**
+**Overall: M1–M15 ✅ (owner-only items open: Vercel + Render deploys, Marketplace listing) — released v0.2.0, v0.3.0, v0.4.0.**
 
 ## Milestone checklist
 
@@ -284,8 +284,13 @@ Done (all in `pnpm check`: core 159, action 29 unit + 8 e2e, cli 6, web 12 unit 
 - M14 (part) CLI (record/analyze/preview/report/quarantine/retry/stress/doctor/init/config/uninstall), `.flakeprint.yml` + `docs/configuration.md`, setup wizard, `flakeprint stress` (Docker images × env × CPU; verified with node:22/24-alpine), reusable `stress.yml` workflow.
 - M15 (part) CTRF, go test -json, TRX, NUnit, xUnit, TestNG, Cucumber, Robot, Mocha formats; GitLab/Jenkins/CircleCI/Buildkite/Azure/Bitbucket detection; flake-risk prediction.
 
-Not done yet (next session):
-1. `backend/` for Render (owner asked: separate folder with `render.yaml` + `Dockerfile`): ingest/analysis API, GitHub webhook ingestion (HMAC + idempotent deliveries), dispatching `stress.yml`, optional AI explanation (Claude API, `claude-opus-5-5`, clearly separated from facts), Jira/Linear issue creation, REST API, org analytics, API-key roles + audit log, self-hosted guide.
-2. Dashboard `/tests/[id]/explain` page (linked from the per-test page; currently 404) and a REST API route.
-3. Create public repo `raunaksahahere/flakeprint-demo` using `@v0` (owner approved) and run it.
-4. Release v0.4.0 with the above; owner: Render deploy, Vercel, Marketplace.
+### Session 4, 2026-11-28: backend + v0.4.0
+- `backend/` (Node 24, `node:sqlite`, esbuild bundle, `backend/Dockerfile`, `render.yaml` at the root and in `backend/`): analysis API, signed + idempotent GitHub webhooks, history mirror, REST + org analytics, stress dispatch, AI explanations (Claude Opus 5.5, `fallbacks: "default"`, structured output, facts kept separate, cached), Jira/Linear, hashed API keys with roles/scopes, audit log, retention, status page. 7 tests with mocked GitHub/Claude/Jira/Linear. Image built and smoke-tested locally (`/healthz`, analyze, status page); CI job `backend-image` builds it.
+- Dashboard explain page (facts first, optional AI section via the backend); acceptance test with a fake backend.
+- Fixed: reusable `stress.yml` downloaded a non-existent `v0` release.
+- `pnpm check`: 230 tests pass.
+
+Owner to do:
+1. Render: Blueprints → New → this repo; set `FLAKEPRINT_API_KEYS` (hashes), `GITHUB_TOKEN`, `GITHUB_WEBHOOK_SECRET`, optional `ANTHROPIC_API_KEY`. See backend/README.md.
+2. Vercel for `apps/web` (see "Owner setup"), plus `FLAKEPRINT_BACKEND_URL` / `FLAKEPRINT_BACKEND_KEY`.
+3. Marketplace listing per RELEASING.md.

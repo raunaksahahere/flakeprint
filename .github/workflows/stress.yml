@@ -51,7 +51,10 @@ jobs:
             corepack enable && pnpm install --frozen-lockfile && pnpm --filter @flakeprint/cli run build
             cp packages/cli/dist/flakeprint.mjs "$RUNNER_TEMP/flakeprint.mjs"
           else
-            gh release download "${{ inputs.flakeprint-ref || 'v0' }}" -R raunaksahahere/flakeprint -p flakeprint.mjs -D "$RUNNER_TEMP" --clobber
+            ref="${{ inputs.flakeprint-ref || 'v0' }}"
+            # A major tag (v0) is not a release: take the latest release then.
+            if [[ "$ref" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then tag=("$ref"); else tag=(); fi
+            gh release download "${tag[@]}" -R raunaksahahere/flakeprint -p flakeprint.mjs -D "$RUNNER_TEMP" --clobber
           fi
         env:
           GH_TOKEN: ${{ github.token }}

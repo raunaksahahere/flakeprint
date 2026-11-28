@@ -4,6 +4,23 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-11-28
+
+### Backend (`backend/`, deployable on Render via `render.yaml`)
+- `POST /api/v1/analyze`: analyse uploaded reports in any supported format with the same detector, optionally against mirrored history, plus a flake-risk estimate.
+- GitHub webhook ingestion (`X-Hub-Signature-256` verified, idempotent per delivery) and on-demand sync mirror the `flakeprint-data` branch into SQLite; direct shard ingestion for other CI systems.
+- REST API: repo overview, per-test stats and advice, analytics; org-wide overview across repositories.
+- Stress orchestration: dispatches the reusable `stress.yml` matrix on GitHub runners and tracks the run.
+- Optional AI explanations (Claude Opus 5.5, structured output, server-side fallbacks): hypotheses with evidence for and against, investigation steps and caveats — kept separate from the observed facts, never presented as a diagnosis, cached per evidence hash.
+- Jira and Linear issue creation; API keys with roles (viewer/analyst/maintainer/admin) and repository scopes, stored as hashes; audit log of every write and AI call; retention.
+- Status page, `/healthz`, Docker image checked in CI.
+
+### Dashboard
+- Explain page per test: observed facts, then the optional AI explanation from the backend (`FLAKEPRINT_BACKEND_URL`, `FLAKEPRINT_BACKEND_KEY`).
+
+### Fixes
+- The reusable stress workflow downloads the latest CLI release when called with a major tag (`@v0`).
+
 ## [0.3.0] - 2026-11-28
 
 ### Dashboard v2 (M9)
@@ -81,6 +98,7 @@ First private-beta release.
 ### Demo
 - A deterministic demo suite: one test fails only on run attempt 1, a control test is always broken, and one test always passes.
 
+[0.4.0]: https://github.com/raunaksahahere/flakeprint/releases/tag/v0.4.0
 [0.3.0]: https://github.com/raunaksahahere/flakeprint/releases/tag/v0.3.0
 [0.2.0]: https://github.com/raunaksahahere/flakeprint/releases/tag/v0.2.0
 [0.1.0]: https://github.com/raunaksahahere/flakeprint/releases/tag/v0.1.0

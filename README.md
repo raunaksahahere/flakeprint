@@ -130,6 +130,10 @@ node flakeprint.mjs doctor                           # health check
 
 Configuration: optional `.flakeprint.yml`, every setting documented in [docs/configuration.md](docs/configuration.md).
 
+## Backend (optional, Render-ready)
+
+`backend/` is a small Node service (Dockerfile + `render.yaml`) for what needs a long-running server: analysing uploaded reports, mirroring history from GitHub webhooks (signature-verified, idempotent), a REST API with org-wide analytics, **orchestrating stress runs** on GitHub's Linux/Windows/macOS runners, optional **AI explanations** of a test's evidence (Claude Opus 5.5; observed facts and AI hypotheses are always shown separately), Jira/Linear tickets, API-key roles and an audit log. See [backend/README.md](backend/README.md).
+
 ## How it decides
 
 Flakeprint only compares executions of the **same test** on the **same commit** with the **same test settings**. Test settings are the workflow file, job, matrix values, runner OS and architecture, plus the optional `settings` input.
@@ -173,6 +177,7 @@ pnpm check   # typecheck, unit tests, bundle, end-to-end test of the bundled act
 | `integrations/pytest` | Quarantine plugin for pytest |
 | `demo/stress` | Demo suite for `flakeprint stress` (a run-order flake and a timezone bug) |
 | `scripts/` | Simulation study and storage measurement |
+| `backend/` | Render/Docker backend: analysis API, webhooks, REST, stress orchestration, AI explanations |
 | `apps/web/src` | Next.js dashboard: `app/` (routes only), `features/{auth,repos,runs,history}` (logic + components per feature), `lib/` (GitHub client, config), `components/` |
 | `demo/` | Deterministic demo suite, used by `.github/workflows/flakeprint-demo.yml` |
 
