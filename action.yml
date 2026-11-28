@@ -11,7 +11,7 @@ inputs:
       **/junit*.xml
       **/TEST-*.xml
   mode:
-    description: "record | analyze | both"
+    description: "record | analyze | both | compact. `compact` rolls finished months into snapshots and applies retention/deletion (run it on a schedule)."
     default: both
   test-outcome:
     description: "Pass `steps.<test-step-id>.outcome`. Recorded with the attempt; when `failure`, this step fails too so the real test result is kept (even under continue-on-error)."
@@ -61,6 +61,30 @@ inputs:
   comment-preview:
     description: Write the PR comment Markdown to this path (works on any event, including dry-run).
     default: ""
+  partial-clone:
+    description: Fetch the data branch without blobs and read only the shards needed (for large histories).
+    default: "false"
+  follow-renames:
+    description: Let history follow tests that were renamed or moved (heuristic; affects only context from older commits).
+    default: "true"
+  retention-days:
+    description: "compact mode: delete months that ended more than this many days ago (empty = keep everything)."
+    default: ""
+  compact-grace-days:
+    description: "compact mode: only compact months that ended at least this many days ago."
+    default: "3"
+  delete-tests:
+    description: "compact mode: test IDs to delete from all history (comma or newline separated, `*` wildcards)."
+    default: ""
+  delete-runs:
+    description: "compact mode: workflow run IDs to delete from history."
+    default: ""
+  delete-shas:
+    description: "compact mode: commit SHAs to delete from history."
+    default: ""
+  squash-history:
+    description: "compact mode: after deleting, replace the data branch with one commit so deleted data is gone from branch history too (force-with-lease)."
+    default: "false"
 outputs:
   report-path:
     description: Path of the JSON report.

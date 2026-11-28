@@ -17,3 +17,7 @@ export { buildTestStats, executionsByTest, detectChangePoint, repoOverview, test
 export type { Execution, TestStats, StatsOptions, RepoOverview, RateBucket, ChangePoint } from './stats.ts';
 export { simulate, evaluate, rng } from './simulate.ts';
 export type { SimConfig, SimTruth, SimMetrics } from './simulate.ts';
+export { snapshotPath, parseSnapshotPath, encodeSnapshot, decodeSnapshot, planCompaction, applyDeletion } from './snapshot.ts';
+export type { CompactionPlan, DeletionFilter } from './snapshot.ts';
+export { detectRenames, applyRenames, similarity } from './renames.ts';
+export type { Rename } from './renames.ts';

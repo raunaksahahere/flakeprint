@@ -5,7 +5,9 @@ import * as glob from '@actions/glob';
 import {
   DETECTOR_VERSION,
   analyze,
+  applyRenames,
   buildResults,
+  detectRenames,
   renderPrComment,
   statusDecision,
   countResults,
@@ -49,7 +51,8 @@ export async function run(): Promise<void> {
   };
 
   const mode = (core.getInput('mode') || 'both').trim();
-  if (!['record', 'analyze', 'both'].includes(mode)) throw new Error(`input "mode" must be record, analyze or both, got "${mode}"`);
+  if (mode === 'compact') return runCompact();
+  if (!['record', 'analyze', 'both'].includes(mode)) throw new Error(`input "mode" must be record, analyze, both or compact, got "${mode}"`);
   const token = core.getInput('token');
   if (token) core.setSecret(token);
   const dataBranch = core.getInput('data-branch') || 'flakeprint-data';
@@ -130,7 +133,7 @@ export async function run(): Promise<void> {
   let writeStatus = readOnlyReason ? `not written: ${readOnlyReason}` : 'pending';
   const remoteUrl = process.env.FLAKEPRINT_REMOTE_URL || `${ctx.serverUrl}/${ctx.repo}.git`;
   const dir = await mkdtemp(join(ctx.temp, 'flakeprint-'));
-  const store = new HistoryStore({ dir, remoteUrl, branch: dataBranch, ...(token ? { token } : {}), log: (m) => core.info(m) });
+  const store = new HistoryStore({ dir, remoteUrl, branch: dataBranch, ...(token ? { token } : {}), log: (m) => core.info(m), partialClone: boolInput('partial-clone', false) });
   let shards: AttemptShard[] = [shard];
   let report: AnalysisReport | undefined;
   try {
@@ -163,6 +166,12 @@ export async function run(): Promise<void> {
         for (const s of loaded.skipped) warn(`unreadable shard ignored: ${s}`);
         // The in-memory shard first: dedupe keeps it if the same attempt was also loaded.
         shards = [shard, ...loaded.shards];
+      }
+      // History follows renamed or moved tests (heuristic, only affects context from older commits).
+      if (boolInput('follow-renames', true)) {
+        const renames = detectRenames(shards);
+        if (renames.length) core.info(`Following ${renames.length} renamed/moved test(s): ${renames.slice(0, 5).map((r) => `${r.from} → ${r.to}`).join('; ')}`);
+        shards = applyRenames(shards, renames);
       }
       report = analyze(shards, { repo: ctx.repo, sha: ctx.sha }, classify);
     }
@@ -197,6 +206,38 @@ export async function run(): Promise<void> {
   // 4. Keep the real test exit status. Flakeprint never turns a failed test step green.
   if (testOutcome === 'failure' && failOnTestFailure) {
     core.setFailed(`The test step failed (test-outcome=failure). Flakeprint keeps that result; see the job summary for which failures are flaky.`);
+  }
+}
+
+function listInput(name: string): string[] {
+  return core.getInput(name).split(/[\n,]/).map((x) => x.trim()).filter(Boolean);
+}
+
+/** `mode: compact` — roll old shards into monthly snapshots, expire past retention, delete data. */
+async function runCompact(): Promise<void> {
+  const token = core.getInput('token');
+  if (token) core.setSecret(token);
+  const ctx = readContext();
+  const dataBranch = core.getInput('data-branch') || 'flakeprint-data';
+  const retention = core.getInput('retention-days').trim();
+  const dir = await mkdtemp(join(ctx.temp, 'flakeprint-'));
+  const store = new HistoryStore({ dir, remoteUrl: process.env.FLAKEPRINT_REMOTE_URL || `${ctx.serverUrl}/${ctx.repo}.git`, branch: dataBranch, ...(token ? { token } : {}), log: (m) => core.info(m) });
+  try {
+    await store.init();
+    const r = await store.compact({
+      graceDays: intInput('compact-grace-days', 3),
+      ...(retention ? { retentionDays: intInput('retention-days', 0) } : {}),
+      deletion: { tests: listInput('delete-tests'), runs: listInput('delete-runs'), shas: listInput('delete-shas') },
+      maxAttempts: Math.max(1, intInput('max-push-attempts', 6)),
+    });
+    let squashed = '';
+    if (boolInput('squash-history', false) && (r.removedResults || r.removedAttempts || r.expired.length)) squashed = await store.squashHistory();
+    const line = `Compacted ${r.compactedShards} shard(s) into ${r.snapshots.length} snapshot(s); expired ${r.expired.length}; removed ${r.removedAttempts} attempt(s) and ${r.removedResults} result(s)${squashed ? `; branch history squashed to ${squashed.slice(0, 7)}` : ''}.`;
+    core.info(line);
+    core.setOutput('write-status', r.commit ? `compacted in ${r.pushAttempts} push attempt(s)` : 'nothing to compact');
+    if (process.env.GITHUB_STEP_SUMMARY) await core.summary.addRaw(`## Flakeprint compaction\n\n${line}\n`).write();
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => undefined);
   }
 }
 

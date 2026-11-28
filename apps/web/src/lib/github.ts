@@ -89,6 +89,32 @@ export interface GitHubUser {
 
 const enc = encodeURIComponent;
 
+/** Process-wide health signals for /api/health. */
+export const health = {
+  requests: 0,
+  errors: 0,
+  retries: 0,
+  lastError: undefined as undefined | { at: string; status: number; message: string },
+  rateLimit: undefined as undefined | { remaining: number; limit: number; reset: string },
+};
+
+/** Wait before retrying a GitHub response, or undefined to give up. Honors retry-after / rate-limit reset. */
+export function retryDelay(res: Pick<Response, 'status' | 'headers'>, attempt: number, cap = 10_000): number | undefined {
+  const h = res.headers;
+  if (res.status === 429 || (res.status === 403 && (h.get('retry-after') || h.get('x-ratelimit-remaining') === '0'))) {
+    const ra = Number(h.get('retry-after'));
+    if (Number.isFinite(ra) && ra > 0) return ra * 1000 <= cap ? ra * 1000 : undefined;
+    const reset = Number(h.get('x-ratelimit-reset'));
+    if (Number.isFinite(reset) && reset > 0) {
+      const wait = Math.max(1000, reset * 1000 - Date.now());
+      return wait <= cap ? wait : undefined; // a page can't wait an hour: fail fast with a clear error
+    }
+    return Math.min(cap, 1000 * 2 ** attempt);
+  }
+  if (res.status >= 500) return Math.min(cap, 300 * 2 ** attempt);
+  return undefined;
+}
+
 /** Minimal REST client for the user-to-server token. Conditional requests save rate limit. */
 export class GitHubClient {
   private readonly tokenKey: string;
@@ -112,11 +138,25 @@ export class GitHubClient {
       'user-agent': 'flakeprint-web',
     };
     if (cached) headers['if-none-match'] = cached.etag;
-    const res = await this.fetchImpl(url, { headers, cache: 'no-store', signal: AbortSignal.timeout(20_000) });
+    let res: Response;
+    for (let attempt = 0; ; attempt++) {
+      health.requests++;
+      res = await this.fetchImpl(url, { headers, cache: 'no-store', signal: AbortSignal.timeout(20_000) });
+      const rem = res.headers.get('x-ratelimit-remaining');
+      if (rem !== null) health.rateLimit = { remaining: Number(rem), limit: Number(res.headers.get('x-ratelimit-limit') ?? 0), reset: new Date(Number(res.headers.get('x-ratelimit-reset') ?? 0) * 1000).toISOString() };
+      const delay = res.ok || res.status === 304 ? undefined : retryDelay(res, attempt);
+      if (delay === undefined || attempt >= 2) break;
+      health.retries++;
+      await new Promise((r) => setTimeout(r, delay));
+    }
     if (res.status === 304 && cached) return cached.body as T;
     if (!res.ok) {
       const body = (await res.json().catch(() => ({}))) as { message?: string };
-      throw new GitHubError(res.status, `GitHub API ${res.status} for ${path}: ${body.message ?? res.statusText}`);
+      const limited = res.status === 429 || (res.status === 403 && res.headers.get('x-ratelimit-remaining') === '0');
+      const message = limited ? `GitHub rate limit reached for ${path}; try again after ${health.rateLimit?.reset ?? 'the reset time'}` : `GitHub API ${res.status} for ${path}: ${body.message ?? res.statusText}`;
+      health.errors++;
+      health.lastError = { at: new Date().toISOString(), status: res.status, message };
+      throw new GitHubError(res.status, message);
     }
     const body = (await res.json()) as T;
     const etag = res.headers.get('etag');
@@ -176,6 +216,17 @@ export class GitHubClient {
       if (e instanceof GitHubError && (e.status === 404 || e.status === 409)) return undefined;
       throw e;
     }
+  }
+
+  /** One tree level (non-recursive) by tree SHA or `branch:path`. */
+  async getTreeLevel(owner: string, repo: string, treeish: string): Promise<Array<{ path: string; type: string; sha: string }>> {
+    const body = await this.request<{ tree: Array<{ path: string; type: string; sha: string }> }>(`/repos/${enc(owner)}/${enc(repo)}/git/trees/${enc(treeish)}`);
+    return body.tree;
+  }
+
+  /** Recursive tree under one subtree SHA. */
+  getSubtree(owner: string, repo: string, sha: string) {
+    return this.request<{ tree: Array<{ path: string; type: string; sha: string }>; truncated: boolean }>(`/repos/${enc(owner)}/${enc(repo)}/git/trees/${enc(sha)}?recursive=1`);
   }
 
   async getBlob(owner: string, repo: string, sha: string): Promise<Buffer> {

@@ -19980,7 +19980,7 @@ function commaSetFollows(str, budget) {
   return false;
 }
 function parseCommaParts(str, budget) {
-  const parts = [];
+  const parts2 = [];
   let carry = "";
   for (; ; ) {
     const m = balancedWithBudget(str, str, budget);
@@ -19990,19 +19990,19 @@ function parseCommaParts(str, budget) {
     if (!m) {
       const tail = str.split(",");
       tail[0] = carry + tail[0];
-      pushAll(parts, tail);
-      return parts;
+      pushAll(parts2, tail);
+      return parts2;
     }
     const { pre, body, post } = m;
     const p = pre.split(",");
     p[0] = carry + p[0];
     p[p.length - 1] += "{" + body + "}";
     if (!post.length) {
-      pushAll(parts, p);
-      return parts;
+      pushAll(parts2, p);
+      return parts2;
     }
     carry = p.pop();
-    pushAll(parts, p);
+    pushAll(parts2, p);
     str = post;
   }
 }
@@ -20500,8 +20500,8 @@ var AST = class {
     }
     return this;
   }
-  push(...parts) {
-    for (const p of parts) {
+  push(...parts2) {
+    for (const p of parts2) {
       if (p === "")
         continue;
       if (typeof p !== "string" && !(p instanceof _a && p.#parent === this)) {
@@ -20609,7 +20609,7 @@ var AST = class {
     }
     let i = pos + 1;
     let part = new _a(null, ast);
-    const parts = [];
+    const parts2 = [];
     let acc = "";
     while (i < str.length) {
       const c = str.charAt(i++);
@@ -20649,7 +20649,7 @@ var AST = class {
       if (c === "|") {
         part.push(acc);
         acc = "";
-        parts.push(part);
+        parts2.push(part);
         part = new _a(null, ast);
         continue;
       }
@@ -20659,7 +20659,7 @@ var AST = class {
         }
         part.push(acc);
         acc = "";
-        ast.push(...parts, part);
+        ast.push(...parts2, part);
         return i;
       }
       acc += c;
@@ -21272,24 +21272,24 @@ var Minimatch = class {
   }
   // just get rid of adjascent ** portions
   adjascentGlobstarOptimize(globParts) {
-    return globParts.map((parts) => {
+    return globParts.map((parts2) => {
       let gs = -1;
-      while (-1 !== (gs = parts.indexOf("**", gs + 1))) {
+      while (-1 !== (gs = parts2.indexOf("**", gs + 1))) {
         let i = gs;
-        while (parts[i + 1] === "**") {
+        while (parts2[i + 1] === "**") {
           i++;
         }
         if (i !== gs) {
-          parts.splice(gs, i - gs);
+          parts2.splice(gs, i - gs);
         }
       }
-      return parts;
+      return parts2;
     });
   }
   // get rid of adjascent ** and resolve .. portions
   levelOneOptimize(globParts) {
-    return globParts.map((parts) => {
-      parts = parts.reduce((set, part) => {
+    return globParts.map((parts2) => {
+      parts2 = parts2.reduce((set, part) => {
         const prev = set[set.length - 1];
         if (part === "**" && prev === "**") {
           return set;
@@ -21303,43 +21303,43 @@ var Minimatch = class {
         set.push(part);
         return set;
       }, []);
-      return parts.length === 0 ? [""] : parts;
+      return parts2.length === 0 ? [""] : parts2;
     });
   }
-  levelTwoFileOptimize(parts) {
-    if (!Array.isArray(parts)) {
-      parts = this.slashSplit(parts);
+  levelTwoFileOptimize(parts2) {
+    if (!Array.isArray(parts2)) {
+      parts2 = this.slashSplit(parts2);
     }
     let didSomething = false;
     do {
       didSomething = false;
       if (!this.preserveMultipleSlashes) {
-        for (let i = 1; i < parts.length - 1; i++) {
-          const p = parts[i];
-          if (i === 1 && p === "" && parts[0] === "")
+        for (let i = 1; i < parts2.length - 1; i++) {
+          const p = parts2[i];
+          if (i === 1 && p === "" && parts2[0] === "")
             continue;
           if (p === "." || p === "") {
             didSomething = true;
-            parts.splice(i, 1);
+            parts2.splice(i, 1);
             i--;
           }
         }
-        if (parts[0] === "." && parts.length === 2 && (parts[1] === "." || parts[1] === "")) {
+        if (parts2[0] === "." && parts2.length === 2 && (parts2[1] === "." || parts2[1] === "")) {
           didSomething = true;
-          parts.pop();
+          parts2.pop();
         }
       }
       let dd = 0;
-      while (-1 !== (dd = parts.indexOf("..", dd + 1))) {
-        const p = parts[dd - 1];
+      while (-1 !== (dd = parts2.indexOf("..", dd + 1))) {
+        const p = parts2[dd - 1];
         if (p && p !== "." && p !== ".." && p !== "**" && !(this.isWindows && /^[a-z]:$/i.test(p))) {
           didSomething = true;
-          parts.splice(dd - 1, 2);
+          parts2.splice(dd - 1, 2);
           dd -= 2;
         }
       }
     } while (didSomething);
-    return parts.length === 0 ? [""] : parts;
+    return parts2.length === 0 ? [""] : parts2;
   }
   // First phase: single-pattern processing
   // <pre> is 1 or more portions
@@ -21363,57 +21363,57 @@ var Minimatch = class {
     let didSomething = false;
     do {
       didSomething = false;
-      for (let parts of globParts) {
+      for (let parts2 of globParts) {
         let gs = -1;
-        while (-1 !== (gs = parts.indexOf("**", gs + 1))) {
+        while (-1 !== (gs = parts2.indexOf("**", gs + 1))) {
           let gss = gs;
-          while (parts[gss + 1] === "**") {
+          while (parts2[gss + 1] === "**") {
             gss++;
           }
           if (gss > gs) {
-            parts.splice(gs + 1, gss - gs);
+            parts2.splice(gs + 1, gss - gs);
           }
-          let next = parts[gs + 1];
-          const p = parts[gs + 2];
-          const p2 = parts[gs + 3];
+          let next = parts2[gs + 1];
+          const p = parts2[gs + 2];
+          const p2 = parts2[gs + 3];
           if (next !== "..")
             continue;
           if (!p || p === "." || p === ".." || !p2 || p2 === "." || p2 === "..") {
             continue;
           }
           didSomething = true;
-          parts.splice(gs, 1);
-          const other = parts.slice(0);
+          parts2.splice(gs, 1);
+          const other = parts2.slice(0);
           other[gs] = "**";
           globParts.push(other);
           gs--;
         }
         if (!this.preserveMultipleSlashes) {
-          for (let i = 1; i < parts.length - 1; i++) {
-            const p = parts[i];
-            if (i === 1 && p === "" && parts[0] === "")
+          for (let i = 1; i < parts2.length - 1; i++) {
+            const p = parts2[i];
+            if (i === 1 && p === "" && parts2[0] === "")
               continue;
             if (p === "." || p === "") {
               didSomething = true;
-              parts.splice(i, 1);
+              parts2.splice(i, 1);
               i--;
             }
           }
-          if (parts[0] === "." && parts.length === 2 && (parts[1] === "." || parts[1] === "")) {
+          if (parts2[0] === "." && parts2.length === 2 && (parts2[1] === "." || parts2[1] === "")) {
             didSomething = true;
-            parts.pop();
+            parts2.pop();
           }
         }
         let dd = 0;
-        while (-1 !== (dd = parts.indexOf("..", dd + 1))) {
-          const p = parts[dd - 1];
+        while (-1 !== (dd = parts2.indexOf("..", dd + 1))) {
+          const p = parts2[dd - 1];
           if (p && p !== "." && p !== ".." && p !== "**") {
             didSomething = true;
-            const needDot = dd === 1 && parts[dd + 1] === "**";
+            const needDot = dd === 1 && parts2[dd + 1] === "**";
             const splin = needDot ? ["."] : [];
-            parts.splice(dd - 1, 2, ...splin);
-            if (parts.length === 0)
-              parts.push("");
+            parts2.splice(dd - 1, 2, ...splin);
+            if (parts2.length === 0)
+              parts2.push("");
             dd -= 2;
           }
         }
@@ -26714,13 +26714,13 @@ function normalizePath(p, workspace) {
   }
   for (const re of WORKSPACE_PREFIXES) s = s.replace(re, "");
   s = s.replace(/\/{2,}/g, "/");
-  const parts = [];
+  const parts2 = [];
   for (const seg of s.split("/")) {
     if (seg === "." || seg === "") continue;
-    if (seg === ".." && parts.length && parts[parts.length - 1] !== "..") parts.pop();
-    else parts.push(seg);
+    if (seg === ".." && parts2.length && parts2[parts2.length - 1] !== "..") parts2.pop();
+    else parts2.push(seg);
   }
-  return parts.join("/");
+  return parts2.join("/");
 }
 function collapse(s) {
   return s.replace(/\s+/g, " ").trim();
@@ -27276,8 +27276,8 @@ function renderPrComment(report, opts = {}) {
   if (!report.findings.length) {
     out.push("\u2705 No flaky, broken or new failures on this commit.");
   } else {
-    const parts = LABEL_ORDER.filter((l) => groups.has(l)).map((l) => `**${groups.get(l).length}** ${l}${groups.get(l).length === 1 ? "" : "s"}`);
-    out.push(parts.join(" \xB7 "));
+    const parts2 = LABEL_ORDER.filter((l) => groups.has(l)).map((l) => `**${groups.get(l).length}** ${l}${groups.get(l).length === 1 ? "" : "s"}`);
+    out.push(parts2.join(" \xB7 "));
     out.push("");
     out.push("Flaky means the same test failed and passed on this exact commit with identical settings. Regressions are not flaky.");
     let shown = 0;
@@ -27314,6 +27314,175 @@ function statusDecision(report, policy) {
   const desc = `${regressions} regression(s), ${flaky} flaky, ${c.recovering} recovering of ${c.tests} tests`;
   if (policy === "block" && regressions > 0) return { state: "failure", description: desc };
   return { state: "success", description: desc };
+}
+
+// ../core/src/snapshot.ts
+import { gunzipSync as gunzipSync2, gzipSync as gzipSync2 } from "node:zlib";
+var SNAP_RE = /^snapshots\/(\d{4})\/(\d{2})\.ndjson\.gz$/;
+function snapshotPath(year, month) {
+  return `snapshots/${String(year)}/${String(month).padStart(2, "0")}.ndjson.gz`;
+}
+function parseSnapshotPath(p) {
+  const m = SNAP_RE.exec(p);
+  return m ? { year: Number(m[1]), month: Number(m[2]) } : void 0;
+}
+function encodeSnapshot(shards) {
+  const parts2 = [];
+  for (const s of dedupeShards(shards)) {
+    const lines = [JSON.stringify({ type: "attempt", ...s.attempt })];
+    for (const r of s.results) lines.push(JSON.stringify({ type: "result", ...r }));
+    parts2.push(Buffer.from(lines.join("\n") + "\n", "utf8"));
+  }
+  return gzipSync2(Buffer.concat(parts2), { level: 9 });
+}
+function decodeSnapshot(buf) {
+  const out = [];
+  let cur;
+  const raw = gunzipSync2(buf);
+  for (let start = 0; start < raw.length; ) {
+    let end = raw.indexOf(10, start);
+    if (end === -1) end = raw.length;
+    const line = raw.toString("utf8", start, end);
+    start = end + 1;
+    if (!line.trim()) continue;
+    const { type, ...rest } = JSON.parse(line);
+    if (type === "attempt") {
+      const a = rest;
+      if (a.schema !== "flakeprint.attempt/v1") throw new Error(`unsupported attempt schema: ${a.schema}`);
+      cur = { attempt: a, results: [] };
+      out.push(cur);
+    } else if (type === "result") {
+      if (!cur) throw new Error("snapshot result before any attempt");
+      cur.results.push(rest);
+    }
+  }
+  return out;
+}
+function monthOf(path6) {
+  const m = /^runs\/(\d{4})\/(\d{2})\//.exec(path6);
+  return m ? { year: Number(m[1]), month: Number(m[2]) } : parseSnapshotPath(path6);
+}
+function planCompaction(paths, now, opts = {}) {
+  const grace = (opts.graceDays ?? 3) * 864e5;
+  const plan = { compact: /* @__PURE__ */ new Map(), expire: [] };
+  for (const p of paths) {
+    const m = monthOf(p);
+    if (!m) continue;
+    const monthEnd = Date.UTC(m.year, m.month, 1);
+    if (opts.retentionDays !== void 0 && monthEnd < now.getTime() - opts.retentionDays * 864e5) {
+      plan.expire.push(p);
+      continue;
+    }
+    if (parseShardPath(p) && monthEnd + grace <= now.getTime()) {
+      const snap = snapshotPath(m.year, m.month);
+      plan.compact.set(snap, [...plan.compact.get(snap) ?? [], p]);
+    }
+  }
+  return plan;
+}
+function wildcard(p) {
+  return new RegExp("^" + p.split("*").map((x) => x.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*") + "$");
+}
+function applyDeletion(shards, f) {
+  const tests = (f.tests ?? []).map(wildcard);
+  const runs = new Set(f.runs ?? []);
+  const shas = new Set((f.shas ?? []).map((s) => s.toLowerCase()));
+  let removedAttempts = 0;
+  let removedResults = 0;
+  const kept = [];
+  for (const s of shards) {
+    if (runs.has(s.attempt.runId) || shas.has(s.attempt.sha.toLowerCase())) {
+      removedAttempts++;
+      removedResults += s.results.length;
+      continue;
+    }
+    const results = tests.length ? s.results.filter((r) => !tests.some((t) => t.test(r.testId))) : s.results;
+    removedResults += s.results.length - results.length;
+    kept.push(results.length === s.results.length ? s : { attempt: s.attempt, results });
+  }
+  return { shards: kept, removedAttempts, removedResults };
+}
+
+// ../core/src/renames.ts
+function similarity(a, b) {
+  if (a === b) return 1;
+  const m = a.length;
+  const n = b.length;
+  if (!m || !n) return 0;
+  let prev = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    const cur = [i];
+    for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return 1 - prev[n] / Math.max(m, n);
+}
+function parts(id) {
+  const [file = "", classname = "", ...rest] = id.split("::");
+  return { file, classname, name: rest.join("::") };
+}
+function detectRenames(shards, minSimilarity = 0.8) {
+  const bySettings = /* @__PURE__ */ new Map();
+  for (const s of dedupeShards(shards)) bySettings.set(s.attempt.settingsKey, [...bySettings.get(s.attempt.settingsKey) ?? [], s]);
+  const found = /* @__PURE__ */ new Map();
+  for (const list of bySettings.values()) {
+    list.sort((a, b) => compareAttempts(a.attempt, b.attempt));
+    const commits = [];
+    for (const s of list) {
+      const last = commits[commits.length - 1];
+      if (last && last.sha === s.attempt.sha) for (const r of s.results) last.ids.add(r.testId);
+      else commits.push({ sha: s.attempt.sha, ids: new Set(s.results.map((r) => r.testId)) });
+    }
+    const everSeen = /* @__PURE__ */ new Set();
+    for (let i = 1; i < commits.length; i++) {
+      const before = commits[i - 1].ids;
+      const after = commits[i].ids;
+      for (const id of before) everSeen.add(id);
+      const gone = [...before].filter((id) => !after.has(id));
+      const added = [...after].filter((id) => !before.has(id) && !everSeen.has(id));
+      if (!gone.length || !added.length) continue;
+      const used = /* @__PURE__ */ new Set();
+      for (const g of gone) {
+        const pg = parts(g);
+        const cands = added.filter((a) => !used.has(a)).map((a) => {
+          const pa = parts(a);
+          if (pa.name === pg.name && pa.file !== pg.file) return { a, reason: "moved-file", sim: 1 };
+          if (pa.file === pg.file && pa.classname === pg.classname) {
+            const sim = similarity(pg.name, pa.name);
+            if (sim >= minSimilarity) return { a, reason: "renamed-test", sim };
+          }
+          return void 0;
+        }).filter((x) => !!x).sort((x, y) => y.sim - x.sim);
+        if (!cands.length || cands.length > 1 && cands[0].sim === cands[1].sim) continue;
+        const c = cands[0];
+        used.add(c.a);
+        if (!found.has(g)) found.set(g, { from: g, to: c.a, reason: c.reason, sha: commits[i].sha, similarity: Math.round(c.sim * 100) / 100 });
+      }
+    }
+  }
+  return [...found.values()];
+}
+function applyRenames(shards, renames) {
+  if (!renames.length) return shards;
+  const map = new Map(renames.map((r) => [r.from, r.to]));
+  const resolve = (id) => {
+    let cur = id;
+    for (let i = 0; i < 20 && map.has(cur); i++) cur = map.get(cur);
+    return cur;
+  };
+  const idHashOf = /* @__PURE__ */ new Map();
+  for (const s of shards) for (const r of s.results) idHashOf.set(r.testId, r.idHash);
+  return shards.map((s) => {
+    let changed = false;
+    const results = s.results.map((r) => {
+      const to = resolve(r.testId);
+      if (to === r.testId) return r;
+      changed = true;
+      const p = parts(to);
+      return { ...r, testId: to, idHash: idHashOf.get(to) ?? r.idHash, file: p.file, classname: p.classname, name: p.name };
+    });
+    return changed ? { attempt: s.attempt, results } : s;
+  });
 }
 
 // src/context.ts
@@ -27493,6 +27662,7 @@ var HistoryStore = class {
   cfg;
   /** Whether the data branch exists on the remote (after the last fetch). */
   branchExists = false;
+  partialOk = true;
   constructor(opts) {
     if (/\/\/[^/]*@/.test(opts.remoteUrl)) throw new Error("remoteUrl must not contain credentials");
     if (!/^[A-Za-z0-9._/-]+$/.test(opts.branch) || opts.branch.includes("..") || opts.branch.startsWith("-")) {
@@ -27534,7 +27704,13 @@ var HistoryStore = class {
   /** Fetch the branch tip and check it out. Returns false when the branch does not exist yet. */
   async fetch() {
     const ref = `refs/remotes/origin/${this.opts.branch}`;
-    const r = await this.run(["fetch", "--quiet", "--no-tags", "--depth=1", "origin", `+refs/heads/${this.opts.branch}:${ref}`]);
+    const args = ["fetch", "--quiet", "--no-tags", "--depth=1", "origin", `+refs/heads/${this.opts.branch}:${ref}`];
+    let r = await this.run(this.opts.partialClone && this.partialOk ? [...args.slice(0, 3), "--filter=blob:none", ...args.slice(3)] : args);
+    if (r.code !== 0 && this.opts.partialClone && this.partialOk && /filter|promisor|not support/i.test(r.stderr)) {
+      this.log("partial clone not supported by the remote; falling back to a full shallow fetch");
+      this.partialOk = false;
+      r = await this.run(args);
+    }
     if (r.code !== 0) {
       if (/couldn't find remote ref|could not find remote ref|not our ref/i.test(r.stderr)) {
         this.branchExists = false;
@@ -27549,14 +27725,31 @@ var HistoryStore = class {
       throw new Error(`git fetch failed: ${scrub(r.stderr)}`);
     }
     this.branchExists = true;
-    await this.must(["checkout", "--quiet", "--force", "-B", "flakeprint-work", ref]);
+    if (this.opts.partialClone && this.partialOk) {
+      await this.must(["symbolic-ref", "HEAD", "refs/heads/flakeprint-work"]);
+      await this.must(["update-ref", "refs/heads/flakeprint-work", ref]);
+      await this.must(["read-tree", "HEAD"]);
+    } else {
+      await this.must(["checkout", "--quiet", "--force", "-B", "flakeprint-work", ref]);
+    }
     return true;
   }
   /** All shard paths on the data branch tip. */
   async listShards() {
+    return (await this.listAll()).filter((p) => parseShardPath(p) !== void 0);
+  }
+  /** All snapshot paths on the data branch tip. */
+  async listSnapshots() {
+    return (await this.listAll()).filter((p) => parseSnapshotPath(p) !== void 0);
+  }
+  async listAll() {
     if (!this.branchExists) return [];
-    const r = await this.must(["ls-tree", "-r", "--name-only", "HEAD", "--", "runs"]);
-    return r.stdout.toString("utf8").split("\n").filter((p) => parseShardPath(p) !== void 0);
+    const r = await this.must(["ls-tree", "-r", "--name-only", "HEAD", "--", "runs", "snapshots"]);
+    return r.stdout.toString("utf8").split("\n").filter(Boolean);
+  }
+  async readSnapshot(path6) {
+    const r = await this.must(["cat-file", "blob", `HEAD:${path6}`]);
+    return decodeSnapshot(r.stdout);
   }
   async readShard(path6) {
     const r = await this.must(["cat-file", "blob", `HEAD:${path6}`]);
@@ -27574,6 +27767,17 @@ var HistoryStore = class {
     }).slice(-Math.max(0, historyLimit));
     const shards = [];
     const skipped = [];
+    const snapHistory = [];
+    for (const p of await this.listSnapshots()) {
+      try {
+        for (const s of await this.readSnapshot(p)) (s.attempt.sha.toLowerCase() === lower ? shards : snapHistory).push(s);
+      } catch (e) {
+        skipped.push(`${p}: ${e.message}`);
+      }
+    }
+    const room = Math.max(0, historyLimit - others.length);
+    snapHistory.sort((a, b) => BigInt(a.attempt.runId) < BigInt(b.attempt.runId) ? -1 : 1);
+    shards.push(...snapHistory.slice(snapHistory.length - room));
     for (const p of [...others, ...same]) {
       try {
         shards.push(await this.readShard(p));
@@ -27585,8 +27789,105 @@ var HistoryStore = class {
   }
   async pathExists(path6) {
     if (!await this.hasHead()) return false;
-    const r = await this.run(["cat-file", "-e", `HEAD:${path6}`]);
-    return r.code === 0;
+    const r = await this.run(["ls-tree", "--name-only", "HEAD", "--", path6]);
+    return r.code === 0 && r.stdout.toString("utf8").trim() === path6;
+  }
+  /** Read every shard and snapshot (for compaction and deletion). */
+  async loadAll() {
+    const shards = /* @__PURE__ */ new Map();
+    const snapshots = /* @__PURE__ */ new Map();
+    for (const p of await this.listShards()) shards.set(p, await this.readShard(p));
+    for (const p of await this.listSnapshots()) snapshots.set(p, await this.readSnapshot(p));
+    return { shards, snapshots };
+  }
+  /**
+   * Roll old monthly shards into snapshots, expire data past retention, and apply deletions — all
+   * in one commit. On a push race the whole plan is recomputed from the fresh tip, so shards that
+   * other jobs wrote meanwhile are never lost.
+   */
+  async compact(o) {
+    const sleep = this.opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+    const max = o.maxAttempts ?? 6;
+    let last = "";
+    for (let attempt = 1; attempt <= max; attempt++) {
+      if (attempt > 1) {
+        await sleep(Math.round(400 * 2 ** (attempt - 2) * (0.5 + Math.random())));
+        await this.fetch();
+      }
+      if (!this.branchExists) return { snapshots: [], compactedShards: 0, expired: [], removedAttempts: 0, removedResults: 0, pushAttempts: attempt };
+      const all = await this.listAll();
+      const plan = planCompaction(all, o.now ?? /* @__PURE__ */ new Date(), { ...o.graceDays !== void 0 ? { graceDays: o.graceDays } : {}, ...o.retentionDays !== void 0 ? { retentionDays: o.retentionDays } : {} });
+      const del = o.deletion && (o.deletion.tests?.length || o.deletion.runs?.length || o.deletion.shas?.length) ? o.deletion : void 0;
+      const removes = new Set(plan.expire);
+      const writes = /* @__PURE__ */ new Map();
+      let removedAttempts = 0;
+      let removedResults = 0;
+      const touched = /* @__PURE__ */ new Map();
+      for (const [snap, paths] of plan.compact) {
+        const existing = all.includes(snap) ? await this.readSnapshot(snap) : [];
+        const add = await Promise.all(paths.map((p) => this.readShard(p)));
+        touched.set(snap, [...existing, ...add]);
+        for (const p of paths) removes.add(p);
+      }
+      if (del) {
+        for (const p of all) {
+          if (removes.has(p)) continue;
+          if (parseSnapshotPath(p) && !touched.has(p)) touched.set(p, await this.readSnapshot(p));
+          if (parseShardPath(p)) {
+            const r = applyDeletion([await this.readShard(p)], del);
+            removedAttempts += r.removedAttempts;
+            removedResults += r.removedResults;
+            if (!r.shards.length) removes.add(p);
+            else if (r.removedResults) {
+              writes.set(p, encodeShard(r.shards[0]));
+            }
+          }
+        }
+      }
+      for (const [snap, list] of touched) {
+        let keep = list;
+        if (del) {
+          const r = applyDeletion(list, del);
+          removedAttempts += r.removedAttempts;
+          removedResults += r.removedResults;
+          keep = r.shards;
+        }
+        if (keep.length) writes.set(snap, encodeSnapshot(keep));
+        else removes.add(snap);
+      }
+      const compactedShards = [...plan.compact.values()].reduce((t, l) => t + l.length, 0);
+      if (!writes.size && !removes.size) return { snapshots: [], compactedShards: 0, expired: [], removedAttempts, removedResults, pushAttempts: attempt };
+      for (const p of removes) await this.must(["rm", "--quiet", "--cached", "--ignore-unmatch", "--", p]);
+      for (const [p, buf] of writes) {
+        const abs = join2(this.opts.dir, p);
+        await mkdir2(dirname3(abs), { recursive: true });
+        await writeFile2(abs, buf);
+        await this.must(["add", "--", p]);
+      }
+      const msg = `flakeprint: compact ${compactedShards} shard(s) into ${plan.compact.size} snapshot(s)${plan.expire.length ? `, expire ${plan.expire.length}` : ""}${del ? `, delete ${removedAttempts} attempt(s)/${removedResults} result(s)` : ""}`;
+      await this.must(["commit", "--quiet", "--no-verify", "--allow-empty", "-m", msg]);
+      const push = await this.run(["push", "--quiet", "--porcelain", "origin", `HEAD:refs/heads/${this.opts.branch}`]);
+      if (push.code === 0) {
+        const head = (await this.must(["rev-parse", "HEAD"])).stdout.toString("utf8").trim();
+        return { snapshots: [...writes.keys()].filter((p) => parseSnapshotPath(p)), compactedShards, expired: plan.expire, removedAttempts, removedResults, commit: head, pushAttempts: attempt };
+      }
+      const err = push.stderr + push.stdout.toString("utf8");
+      if (AUTH_ERRORS.test(err) && !RACE_ERRORS.test(err)) throw new ReadOnlyError(`cannot push to ${this.opts.branch}: ${scrub(err)}`);
+      last = scrub(err);
+    }
+    throw new Error(`compaction could not push after ${max} attempts: ${last}`);
+  }
+  /**
+   * Replace the branch with a single commit holding the current tree, so deleted data is gone from
+   * branch history too. Uses --force-with-lease against the fetched tip.
+   */
+  async squashHistory() {
+    const tip = (await this.must(["rev-parse", "HEAD"])).stdout.toString("utf8").trim();
+    const tree = (await this.must(["rev-parse", "HEAD^{tree}"])).stdout.toString("utf8").trim();
+    const commit = (await this.must(["commit-tree", tree, "-m", "flakeprint: squash history after deletion"])).stdout.toString("utf8").trim();
+    const push = await this.run(["push", "--quiet", `--force-with-lease=refs/heads/${this.opts.branch}:${tip}`, "origin", `${commit}:refs/heads/${this.opts.branch}`]);
+    if (push.code !== 0) throw new Error(`squash push failed: ${scrub(push.stderr)}`);
+    return commit;
   }
   async hasHead() {
     return (await this.run(["rev-parse", "--verify", "--quiet", "HEAD"])).code === 0;
@@ -27827,7 +28128,8 @@ async function run() {
     warning(m);
   };
   const mode = (getInput("mode") || "both").trim();
-  if (!["record", "analyze", "both"].includes(mode)) throw new Error(`input "mode" must be record, analyze or both, got "${mode}"`);
+  if (mode === "compact") return runCompact();
+  if (!["record", "analyze", "both"].includes(mode)) throw new Error(`input "mode" must be record, analyze, both or compact, got "${mode}"`);
   const token = getInput("token");
   if (token) setSecret(token);
   const dataBranch = getInput("data-branch") || "flakeprint-data";
@@ -27902,7 +28204,7 @@ async function run() {
   let writeStatus = readOnlyReason ? `not written: ${readOnlyReason}` : "pending";
   const remoteUrl = process.env.FLAKEPRINT_REMOTE_URL || `${ctx.serverUrl}/${ctx.repo}.git`;
   const dir = await mkdtemp(join3(ctx.temp, "flakeprint-"));
-  const store = new HistoryStore({ dir, remoteUrl, branch: dataBranch, ...token ? { token } : {}, log: (m) => info(m) });
+  const store = new HistoryStore({ dir, remoteUrl, branch: dataBranch, ...token ? { token } : {}, log: (m) => info(m), partialClone: boolInput("partial-clone", false) });
   let shards = [shard];
   let report;
   try {
@@ -27933,6 +28235,11 @@ async function run() {
         for (const s of loaded.skipped) warn(`unreadable shard ignored: ${s}`);
         shards = [shard, ...loaded.shards];
       }
+      if (boolInput("follow-renames", true)) {
+        const renames = detectRenames(shards);
+        if (renames.length) info(`Following ${renames.length} renamed/moved test(s): ${renames.slice(0, 5).map((r) => `${r.from} \u2192 ${r.to}`).join("; ")}`);
+        shards = applyRenames(shards, renames);
+      }
       report = analyze(shards, { repo: ctx.repo, sha: ctx.sha }, classify);
     }
   } finally {
@@ -27960,6 +28267,38 @@ async function run() {
   else info(summary2);
   if (testOutcome === "failure" && failOnTestFailure) {
     setFailed(`The test step failed (test-outcome=failure). Flakeprint keeps that result; see the job summary for which failures are flaky.`);
+  }
+}
+function listInput(name) {
+  return getInput(name).split(/[\n,]/).map((x) => x.trim()).filter(Boolean);
+}
+async function runCompact() {
+  const token = getInput("token");
+  if (token) setSecret(token);
+  const ctx = readContext();
+  const dataBranch = getInput("data-branch") || "flakeprint-data";
+  const retention = getInput("retention-days").trim();
+  const dir = await mkdtemp(join3(ctx.temp, "flakeprint-"));
+  const store = new HistoryStore({ dir, remoteUrl: process.env.FLAKEPRINT_REMOTE_URL || `${ctx.serverUrl}/${ctx.repo}.git`, branch: dataBranch, ...token ? { token } : {}, log: (m) => info(m) });
+  try {
+    await store.init();
+    const r = await store.compact({
+      graceDays: intInput("compact-grace-days", 3),
+      ...retention ? { retentionDays: intInput("retention-days", 0) } : {},
+      deletion: { tests: listInput("delete-tests"), runs: listInput("delete-runs"), shas: listInput("delete-shas") },
+      maxAttempts: Math.max(1, intInput("max-push-attempts", 6))
+    });
+    let squashed = "";
+    if (boolInput("squash-history", false) && (r.removedResults || r.removedAttempts || r.expired.length)) squashed = await store.squashHistory();
+    const line = `Compacted ${r.compactedShards} shard(s) into ${r.snapshots.length} snapshot(s); expired ${r.expired.length}; removed ${r.removedAttempts} attempt(s) and ${r.removedResults} result(s)${squashed ? `; branch history squashed to ${squashed.slice(0, 7)}` : ""}.`;
+    info(line);
+    setOutput("write-status", r.commit ? `compacted in ${r.pushAttempts} push attempt(s)` : "nothing to compact");
+    if (process.env.GITHUB_STEP_SUMMARY) await summary.addRaw(`## Flakeprint compaction
+
+${line}
+`).write();
+  } finally {
+    await rm2(dir, { recursive: true, force: true }).catch(() => void 0);
   }
 }
 function choice(name, allowed, def) {
