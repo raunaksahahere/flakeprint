@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import flakeprintLogo from './assets/flakeprint-logo.png';
-import { CinematicStory } from './components/CinematicStory';
 import { DeveloperStory } from './components/DeveloperStory';
 import { ACTION_INPUTS, PROJECTS, STATE_SPECS, type FlakeState } from './data/flakeprintData';
 
@@ -124,14 +123,75 @@ export function App() {
           </div>
         </header>
 
-        <CinematicStory
-          onOpenHome={() => setView('home')}
-          onSkip={() => {
-            document.getElementById('landing-capabilities')?.scrollIntoView({ behavior: 'smooth' });
-          }}
-        />
-
         <div className="landing-container">
+          <section className="landing-hero-card">
+            <div className="landing-hero-copy">
+              <span className="landing-eyebrow">
+                <span className="landing-eyebrow-dot" />
+                FLAKEPRINT / ZERO-INFRA CI DETECTION
+              </span>
+              <h1 className="landing-h1">
+                Zero-infrastructure flaky test detection.
+                <br />
+                <em>Catch the flip before it wastes CI.</em>
+              </h1>
+              <p className="landing-lead">
+                Flakeprint runs after your tests, compares executions on the same commit with identical settings, and stores gzip NDJSON shards on your <code>flakeprint-data</code> branch — no external database required.
+              </p>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+                <button
+                  type="button"
+                  className="tab-pill"
+                  style={{ background: 'var(--lime)', color: 'var(--ink)', padding: '12px 22px', fontWeight: 700 }}
+                  onClick={() => setView('home')}
+                >
+                  Explore Tested Projects →
+                </button>
+                <button
+                  type="button"
+                  className="tab-pill"
+                  style={{ border: '1.5px solid rgba(255,255,255,0.24)', color: '#ffffff', padding: '12px 20px' }}
+                  onClick={() => setView('quickstart')}
+                >
+                  Configure Action YAML
+                </button>
+              </div>
+              <div className="landing-hero-note">
+                <span className="landing-pulse" />
+                <span>Deterministic rules decide · 223 passing checks · 10+ report formats (v0.3.0)</span>
+              </div>
+            </div>
+
+            <div className="landing-hero-art" aria-hidden="true">
+              <div className="landing-orbit one" />
+              <div className="landing-orbit two" />
+              <img
+                src={flakeprintLogo}
+                alt="Flakeprint"
+                style={{
+                  width: '184px',
+                  height: '184px',
+                  borderRadius: '50%',
+                  objectFit: 'cover',
+                  position: 'relative',
+                  zIndex: 2,
+                  boxShadow: '0 16px 36px rgba(0, 0, 0, 0.35)',
+                }}
+              />
+              <span className="landing-art-label">
+                SAME-COMMIT
+                <br />
+                DETECTION / V0.3
+              </span>
+            </div>
+          </section>
+
+          <DeveloperStory
+            onSkip={() => {
+              document.getElementById('landing-capabilities')?.scrollIntoView({ behavior: 'smooth' });
+            }}
+          />
+
           <section id="landing-capabilities" className="shuffle-grid" aria-label="Flakeprint capabilities">
             <div className="shuffle-wrap">
               <div className="shuffle-back one" />
