@@ -31,3 +31,5 @@ export { scanWorkflow, suggestStep, frameworkHint } from './setup.ts';
 export type { WorkflowScan } from './setup.ts';
 export { QUARANTINE_FILE, DEFAULT_QUARANTINE, parseQuarantine, modeForBranch, entryStatus, evaluateQuarantine, proposeEntries, renderQuarantine, exportQuarantine, quarantineImpact } from './quarantine.ts';
 export type { QuarantineMode, QuarantineEntry, QuarantineConfig, QuarantineEvaluation, EntryStatus } from './quarantine.ts';
+export { parseTargets, eventsFromReport, applyPolicy, payload, send as sendNotifications, badgeJson, renderDigest, issueBody, DEFAULT_NOTIFY_POLICY } from './notify.ts';
+export type { NotifyEvent, Channel, Notification, NotifyTarget, NotifyPolicy, DigestInput } from './notify.ts';

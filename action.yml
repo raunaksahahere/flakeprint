@@ -11,7 +11,7 @@ inputs:
       **/junit*.xml
       **/TEST-*.xml
   mode:
-    description: "record | analyze | both | compact | quarantine-propose. `compact` rolls finished months into snapshots and applies retention/deletion. `quarantine-propose` opens a PR adding repeat-flaky tests to the quarantine file."
+    description: "record | analyze | both | compact | quarantine-propose | digest. `digest` (weekly) posts a digest issue, closes issues of verifiably recovered tests, labels overdue ones and updates `badge.json`. `compact` rolls finished months into snapshots and applies retention/deletion. `quarantine-propose` opens a PR adding repeat-flaky tests to the quarantine file."
     default: both
   test-outcome:
     description: "Pass `steps.<test-step-id>.outcome`. Recorded with the attempt; when `failure`, this step fails too so the real test result is kept (even under continue-on-error)."
@@ -97,6 +97,36 @@ inputs:
   quarantine-days:
     description: "quarantine-propose: how long proposed entries last."
     default: "14"
+  evidence-capsules:
+    description: Write an immutable evidence capsule (capsules/<test>/<sha>-<id>.json) on the data branch for each confirmed detection.
+    default: "true"
+  issues:
+    description: "One GitHub issue per confirmed flaky test, updated with new evidence and reopened if it flakes again. Needs `issues: write`."
+    default: "false"
+  issue-labels:
+    description: Extra labels for flaky-test issues (comma separated).
+    default: ""
+  assign-owners:
+    description: Assign individual CODEOWNERS owners to new flaky-test issues.
+    default: "false"
+  project-url:
+    description: Add new flaky-test issues to this GitHub Project (v2), e.g. https://github.com/orgs/acme/projects/3. The token needs project access.
+    default: ""
+  sla-days:
+    description: "digest: days before an open flaky-test issue is labelled overdue and escalated."
+    default: "14"
+  notify:
+    description: "Webhooks, one per line: slack=https://…, teams=https://…, discord=https://…, generic=https://… (pass from a secret). Email: point a generic webhook at your mail relay."
+    default: ""
+  notify-events:
+    description: "Comma-separated events: new-flake, newly-broken, recovery, escalation, quarantine-expiry, assignment (default: new-flake, newly-broken, escalation, quarantine-expiry)."
+    default: ""
+  notify-min-severity:
+    description: "info | warning | critical"
+    default: info
+  notify-max-per-run:
+    description: More events than this in one run are sent as a single summary.
+    default: "5"
 outputs:
   report-path:
     description: Path of the JSON report.
@@ -126,6 +156,10 @@ outputs:
     description: Failing tests covered by quarantine in this attempt.
   quarantine-proposed:
     description: "quarantine-propose: number of entries proposed."
+  capsules:
+    description: JSON list of evidence capsule IDs written in this run.
+  digest-issue:
+    description: "digest: URL of the digest issue."
   quarantine-pr:
     description: "quarantine-propose: URL of the proposal pull request."
 runs:

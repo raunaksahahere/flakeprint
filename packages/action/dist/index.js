@@ -9768,18 +9768,18 @@ var require_util3 = __commonJS({
       }
       const stackTraceLimit = Error.stackTraceLimit;
       Error.stackTraceLimit = 0;
-      let payload;
+      let payload2;
       try {
         if (isContentTypeApplicationJson(contentType)) {
-          payload = JSON.parse(chunksDecode(chunks, length));
+          payload2 = JSON.parse(chunksDecode(chunks, length));
         } else if (isContentTypeText(contentType)) {
-          payload = chunksDecode(chunks, length);
+          payload2 = chunksDecode(chunks, length);
         }
       } catch {
       } finally {
         Error.stackTraceLimit = stackTraceLimit;
       }
-      queueMicrotask(() => callback(new ResponseStatusCodeError(message, statusCode, headers, payload)));
+      queueMicrotask(() => callback(new ResponseStatusCodeError(message, statusCode, headers, payload2)));
     }
     var isContentTypeApplicationJson = (contentType) => {
       return contentType.length > 15 && contentType[11] === "/" && contentType[0] === "a" && contentType[1] === "p" && contentType[2] === "p" && contentType[3] === "l" && contentType[4] === "i" && contentType[5] === "c" && contentType[6] === "a" && contentType[7] === "t" && contentType[8] === "i" && contentType[9] === "o" && contentType[10] === "n" && contentType[12] === "j" && contentType[13] === "s" && contentType[14] === "o" && contentType[15] === "n";
@@ -26481,8 +26481,8 @@ var require_dist = __commonJS({
 });
 
 // src/main.ts
-import { mkdtemp, readFile as readFile3, rm as rm2, writeFile as writeFile3 } from "node:fs/promises";
-import { join as join5, relative } from "node:path";
+import { mkdtemp, readFile as readFile4, rm as rm2, writeFile as writeFile3 } from "node:fs/promises";
+import { join as join6, relative } from "node:path";
 
 // ../../node_modules/.pnpm/@actions+core@3.0.1/node_modules/@actions/core/lib/command.js
 import * as os from "os";
@@ -34935,6 +34935,61 @@ function buildTestStats(shards, options = {}) {
   }
   return out.sort((a, b) => b.impact.severity - a.impact.severity || b.flakeRate.mean - a.flakeRate.mean || a.testId.localeCompare(b.testId));
 }
+function testHealth(s, recentDays = 14, now = Date.now()) {
+  const last = s.timeline[s.timeline.length - 1];
+  const lastGroup = last ? s.timeline.filter((e) => e.sha === last.sha && e.settingsKey === last.settingsKey) : [];
+  if (lastGroup.length >= 1 && lastGroup.every((e) => e.failed) && (lastGroup.length >= 2 || s.brokenCommits > 0)) return "broken";
+  if (s.changePoint?.kind === "recovered" && Date.parse(s.changePoint.at.recordedAt) <= now) {
+    const after = s.timeline.filter((e) => Date.parse(e.recordedAt) >= Date.parse(s.changePoint.at.recordedAt));
+    if (after.every((e) => !e.failed)) return "recovered";
+  }
+  if (s.recoveries.length && s.lastFailure && Date.parse(s.recoveries[s.recoveries.length - 1].recordedAt) > Date.parse(s.lastFailure.recordedAt)) return "recovered";
+  if (s.flipCommits > 0 && s.lastFailure && now - Date.parse(s.lastFailure.recordedAt) <= recentDays * 864e5 * 6) return "flaky";
+  return "healthy";
+}
+function repoOverview(shards, stats, opts = {}) {
+  const now = (opts.now ?? /* @__PURE__ */ new Date()).getTime();
+  const newDays = opts.newDays ?? 7;
+  const deduped = dedupeShards(shards);
+  let flaky = 0;
+  let broken = 0;
+  let recovered = 0;
+  let healthy = 0;
+  let newly = 0;
+  let critical = 0;
+  for (const s of stats) {
+    const h = testHealth(s, 14, now);
+    if (h === "flaky") {
+      flaky++;
+      const firstFlip = s.timeline.find((e) => e.failed && s.timeline.some((x) => x.sha === e.sha && x.settingsKey === e.settingsKey && !x.failed));
+      if (firstFlip && now - Date.parse(firstFlip.recordedAt) <= newDays * 864e5) newly++;
+      if (s.flakeRate.shown && s.flakeRate.lower >= 0.1) critical++;
+    } else if (h === "broken") broken++;
+    else if (h === "recovered") recovered++;
+    else healthy++;
+  }
+  const sorted = [...deduped].sort((a, b) => compareAttempts(b.attempt, a.attempt));
+  const o = {
+    tracked: stats.length,
+    healthy,
+    flaky,
+    broken,
+    newlyDetected: newly,
+    recovered,
+    critical,
+    executions: stats.reduce((t, s) => t + s.executions, 0),
+    attempts: deduped.length,
+    commits: new Set(deduped.map((s) => s.attempt.sha)).size,
+    ciMinutesLost: Math.round(stats.reduce((t, s) => t + s.impact.ciMinutesLost, 0) * 100) / 100,
+    topTimeWasters: [...stats].filter((s) => s.impact.ciMinutesLost > 0 || s.impact.blockedAttempts > 0).sort((a, b) => b.impact.ciMinutesLost - a.impact.ciMinutesLost || b.impact.blockedAttempts - a.impact.blockedAttempts).slice(0, 10).map((s) => ({ testId: s.testId, idHash: s.idHash, name: s.name, ciMinutesLost: s.impact.ciMinutesLost, blockedAttempts: s.impact.blockedAttempts })),
+    recent: sorted.slice(0, 15).map(({ attempt: a }) => ({ runId: a.runId, runAttempt: a.runAttempt, sha: a.sha, job: a.job, testOutcome: a.testOutcome, recordedAt: a.recordedAt, counts: a.counts, links: a.links }))
+  };
+  if (sorted.length) {
+    o.lastRecordedAt = sorted[0].attempt.recordedAt;
+    o.firstRecordedAt = sorted[sorted.length - 1].attempt.recordedAt;
+  }
+  return o;
+}
 
 // ../core/src/snapshot.ts
 import { gunzipSync as gunzipSync2, gzipSync as gzipSync2 } from "node:zlib";
@@ -35142,6 +35197,38 @@ function ownersFor(rules, file) {
   return [];
 }
 
+// ../core/src/insights.ts
+function recoveryVerified(s, runs = 10, maxUpper = 0.2) {
+  if (!s.lastFailure) return { verified: true, reason: "never failed" };
+  const since = s.timeline.filter((e) => e.recordedAt > s.lastFailure.recordedAt);
+  if (since.some((e) => e.failed)) return { verified: false, reason: "failed again" };
+  if (since.length < runs) return { verified: false, reason: `${since.length}/${runs} passes since the last failure` };
+  const upper = betaPosterior(0, since.length, 0.9).upper;
+  return upper <= maxUpper ? { verified: true, reason: `${since.length} consecutive passes since ${s.lastFailure.recordedAt.slice(0, 10)}` } : { verified: false, reason: "not enough passes for a confident recovery" };
+}
+function evidenceCapsule(report, f) {
+  const body = {
+    schema: "flakeprint.capsule/v1",
+    repo: report.repo,
+    testId: f.testId,
+    idHash: f.idHash,
+    state: f.state,
+    sha: f.sha,
+    settingsKey: f.settingsKey,
+    pattern: f.pattern,
+    fingerprints: f.fingerprints,
+    comparisonMethod: "same-commit-same-settings",
+    detectorVersion: report.detectorVersion || DETECTOR_VERSION,
+    executions: f.evidence.filter((e) => e.sha === f.sha).map((e) => ({ runId: e.runId, runAttempt: e.runAttempt, jobKey: e.jobKey, outcome: e.outcome, ...e.fingerprint ? { fingerprint: e.fingerprint } : {}, recordedAt: e.recordedAt, links: e.links })),
+    explanation: f.explanation
+  };
+  const id = "cap_" + sha256Hex(canonicalJson(body)).slice(0, 16);
+  return { ...body, id, detectedAt: report.generatedAt };
+}
+function capsulePath(c) {
+  return `capsules/${c.idHash}/${c.sha.slice(0, 12)}-${c.id}.json`;
+}
+
 // ../core/src/quarantine.ts
 var import_yaml = __toESM(require_dist(), 1);
 var QUARANTINE_FILE = ".flakeprint/quarantine.yml";
@@ -35266,6 +35353,120 @@ function renderQuarantine(cfg) {
 ${(0, import_yaml.stringify)(doc, { lineWidth: 0 })}`;
 }
 
+// ../core/src/notify.ts
+function parseTargets(input) {
+  return input.split(/[\n,]/).map((x) => x.trim()).filter(Boolean).map((x) => {
+    const m = /^(slack|teams|discord|generic)=(https:\/\/\S+)$/.exec(x);
+    if (m) return { channel: m[1], url: m[2] };
+    if (/^https:\/\/\S+$/.test(x)) return { channel: "generic", url: x };
+    throw new Error(`invalid notify target (use slack=https://\u2026, teams=\u2026, discord=\u2026 or generic=\u2026)`);
+  });
+}
+function eventsFromReport(report, runUrl) {
+  const out = [];
+  const short = report.sha.slice(0, 7);
+  for (const f of report.findings) {
+    const link2 = f.evidence.find((e) => e.outcome === "failed" || e.outcome === "error")?.links.job ?? runUrl;
+    if (f.state === "confirmed-flaky" && f.history.priorFailures === 0) {
+      out.push({ event: "new-flake", key: `new-flake:${f.idHash}:${f.settingsKey}`, title: `New flaky test: ${f.name}`, text: `${f.pattern} on ${short} with identical settings. ${f.explanation}`, url: link2, testId: f.testId, severity: "warning" });
+    }
+    if (f.state === "broken" && f.history.priorFailures === 0) {
+      out.push({ event: "newly-broken", key: `newly-broken:${f.idHash}:${report.sha}`, title: `Test is failing consistently: ${f.name}`, text: `${f.pattern} on ${short}. Not flaky \u2014 likely a regression.`, url: link2, testId: f.testId, severity: "critical" });
+    }
+    if (f.state === "recovering" && f.history.consecutivePassesSinceFailure === 1) {
+      out.push({ event: "recovery", key: `recovery:${f.idHash}:${report.sha}`, title: `Recovering: ${f.name}`, text: `Passed on ${short} after ${f.history.priorFailures} earlier failure(s).`, url: runUrl, testId: f.testId, severity: "info" });
+    }
+  }
+  return out;
+}
+var DEFAULT_NOTIFY_POLICY = { events: ["new-flake", "newly-broken", "escalation", "quarantine-expiry"], minSeverity: "info", maxPerRun: 5 };
+var RANK = { info: 0, warning: 1, critical: 2 };
+function applyPolicy(list, p, alreadySent = /* @__PURE__ */ new Set()) {
+  const seen = /* @__PURE__ */ new Set();
+  const kept = list.filter((n) => p.events.includes(n.event) && RANK[n.severity] >= RANK[p.minSeverity] && !alreadySent.has(n.key) && !seen.has(n.key) && seen.add(n.key));
+  if (kept.length <= p.maxPerRun) return kept;
+  const worst = kept.reduce((a, b) => RANK[b.severity] > RANK[a.severity] ? b : a);
+  return [{ event: worst.event, key: `summary:${kept.map((k) => k.key).join("|")}`, title: `Flakeprint: ${kept.length} test reliability events`, text: kept.map((k) => `\u2022 ${k.title}`).join("\n"), ...worst.url ? { url: worst.url } : {}, severity: worst.severity }];
+}
+function payload(n, channel) {
+  const plain = (s) => s.replace(/[<>&]/g, (c) => ({ "<": "\u2039", ">": "\u203A", "&": "\uFF06" })[c]).replace(/@(everyone|here|channel)/g, "@\u200B$1");
+  const text2 = `${plain(n.title)}
+${plain(n.text)}${n.url ? `
+${n.url}` : ""}`;
+  if (channel === "slack") return { text: text2, unfurl_links: false };
+  if (channel === "discord") return { content: text2.slice(0, 1900), allowed_mentions: { parse: [] } };
+  if (channel === "teams") return { "@type": "MessageCard", "@context": "https://schema.org/extensions", summary: plain(n.title), title: plain(n.title), text: plain(n.text), ...n.url ? { potentialAction: [{ "@type": "OpenUri", name: "Open", targets: [{ os: "default", uri: n.url }] }] } : {} };
+  return { source: "flakeprint", ...n };
+}
+async function send(targets, list, fetchImpl = fetch) {
+  const results = [];
+  for (const t of targets)
+    for (const n of list) {
+      try {
+        const res = await fetchImpl(t.url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload(n, t.channel)), signal: AbortSignal.timeout(1e4) });
+        results.push({ target: t.channel, key: n.key, ok: res.ok, status: res.status });
+      } catch (e) {
+        results.push({ target: t.channel, key: n.key, ok: false, error: e.message });
+      }
+    }
+  return results;
+}
+function badgeJson(flaky, tracked) {
+  const color = flaky === 0 ? "brightgreen" : flaky <= 2 ? "yellow" : flaky <= 10 ? "orange" : "red";
+  return { schemaVersion: 1, label: "flaky tests", message: `${flaky} of ${tracked}`, color };
+}
+function renderDigest(d) {
+  const inWindow = (iso) => !!iso && iso >= d.from && iso < d.to;
+  const flaky = d.stats.filter((s) => d.health(s) === "flaky");
+  const newFlaky = flaky.filter((s) => inWindow(s.timeline.find((e) => e.failed && s.timeline.some((x) => !x.failed && x.sha === e.sha && x.settingsKey === e.settingsKey))?.recordedAt));
+  const recovered = d.stats.filter((s) => d.health(s) === "recovered" && s.recoveries.some((r) => inWindow(r.recordedAt)));
+  const broken = d.stats.filter((s) => d.health(s) === "broken");
+  const minutes = flaky.reduce((t, s) => t + s.impact.ciMinutesLost, 0);
+  const now = Date.parse(d.to);
+  const overdue = d.issues.filter((i) => now - Date.parse(i.createdAt) > d.slaDays * 864e5);
+  const unacked = d.issues.filter((i) => !i.acknowledged);
+  const load = /* @__PURE__ */ new Map();
+  for (const s of flaky) for (const o of d.owners(s.file).length ? d.owners(s.file) : ["(unowned)"]) load.set(o, (load.get(o) ?? 0) + 1);
+  const link2 = (s) => d.dashboardUrl ? `[${s.name.replace(/[[\]|]/g, "")}](${d.dashboardUrl}/tests/${s.idHash})` : `\`${s.name.replace(/`/g, "'")}\``;
+  const out = [
+    "<!-- flakeprint:digest -->",
+    `## Flakeprint weekly digest \u2014 ${d.repo}`,
+    "",
+    `${d.from.slice(0, 10)} \u2192 ${d.to.slice(0, 10)}`,
+    "",
+    `| Flaky now | New this week | Recovered this week | Broken | CI minutes lost to flakes | Open issues | Unacknowledged | Past ${d.slaDays}-day target |`,
+    "|---|---|---|---|---|---|---|---|",
+    `| ${flaky.length} | ${newFlaky.length} | ${recovered.length} | ${broken.length} | ${Math.round(minutes * 10) / 10} | ${d.issues.length} | ${unacked.length} | ${overdue.length} |`,
+    ""
+  ];
+  if (newFlaky.length) out.push("### New flaky tests", "", ...newFlaky.map((s) => `- ${link2(s)} \u2014 ${s.flakeRate.explanation}`), "");
+  if (recovered.length) out.push("### Recovered", "", ...recovered.map((s) => `- ${link2(s)}`), "");
+  const top = [...flaky].sort((a, b) => b.impact.ciMinutesLost - a.impact.ciMinutesLost).slice(0, 5);
+  if (top.length) out.push("### Costliest flaky tests", "", ...top.map((s) => `- ${link2(s)} \u2014 ${s.impact.blockedAttempts} blocked attempt(s), ${s.impact.ciMinutesLost} CI minutes`), "");
+  if (overdue.length) out.push(`### Open longer than ${d.slaDays} days`, "", ...overdue.map((i) => `- #${i.number} ${i.title.replace(/[<>]/g, "")} (${Math.floor((now - Date.parse(i.createdAt)) / 864e5)} days${i.assignees.length ? "" : ", unassigned"})`), "");
+  if (load.size) out.push("### Flaky tests per owning team (from CODEOWNERS)", "", ...[...load].sort((a, b) => b[1] - a[1]).map(([o, n]) => `- ${o.replace(/^@/, "")}: ${n}`), "");
+  out.push("<sub>Generated by Flakeprint from same-commit evidence in the flakeprint-data branch.</sub>");
+  return out.join("\n") + "\n";
+}
+function issueBody(f, owners, dashboardUrl) {
+  return [
+    `<!-- flakeprint:test:${f.idHash} -->`,
+    `**${f.name.replace(/[<>]/g, "")}** failed and passed on the same commit with identical settings.`,
+    "",
+    `- Test ID: \`${f.testId.replace(/`/g, "'")}\``,
+    `- File: \`${(f.file || "\u2014").replace(/`/g, "'")}\``,
+    `- First seen: commit \`${f.sha.slice(0, 7)}\`, pattern ${f.pattern}`,
+    `- Fingerprint(s): ${f.fingerprints.map((x) => `\`${x}\``).join(" ") || "\u2014"}`,
+    `- Owners (CODEOWNERS): ${owners.length ? owners.map((o) => o.replace(/^@/, "")).join(", ") : "none found"}`,
+    ...dashboardUrl ? [`- Dashboard: ${dashboardUrl}/tests/${f.idHash}`] : [],
+    "",
+    "Evidence:",
+    ...f.evidence.filter((e) => e.sha === f.sha).map((e) => `- ${e.outcome} \u2014 run ${e.runId} attempt ${e.runAttempt}: ${e.links.job ?? e.links.attempt}`),
+    "",
+    "Flakeprint comments here when it sees this test flake again, and closes the issue after a verified recovery. Add the `flakeprint:ack` label or assign someone to acknowledge it."
+  ].join("\n");
+}
+
 // src/context.ts
 import { readFileSync } from "node:fs";
 function env(name, fallback) {
@@ -35289,17 +35490,17 @@ function readContext() {
   const eventPath = process.env.GITHUB_EVENT_PATH;
   if (eventPath) {
     try {
-      const payload = JSON.parse(readFileSync(eventPath, "utf8"));
-      if (payload.pull_request) {
-        prNumber = payload.pull_request.number;
-        const head = payload.pull_request.head?.repo?.full_name;
+      const payload2 = JSON.parse(readFileSync(eventPath, "utf8"));
+      if (payload2.pull_request) {
+        prNumber = payload2.pull_request.number;
+        const head = payload2.pull_request.head?.repo?.full_name;
         isForkPr = !head || head.toLowerCase() !== repo.toLowerCase();
-        headSha = payload.pull_request.head?.sha;
-        baseRef = payload.pull_request.base?.ref;
+        headSha = payload2.pull_request.head?.sha;
+        baseRef = payload2.pull_request.base?.ref;
       }
-      if (payload.merge_group) {
-        baseRef = payload.merge_group.base_ref?.replace(/^refs\/heads\//, "");
-        mergeGroupPrs = [...(payload.merge_group.head_ref ?? "").matchAll(/pr-(\d+)-/g)].map((m) => Number(m[1]));
+      if (payload2.merge_group) {
+        baseRef = payload2.merge_group.base_ref?.replace(/^refs\/heads\//, "");
+        mergeGroupPrs = [...(payload2.merge_group.head_ref ?? "").matchAll(/pr-(\d+)-/g)].map((m) => Number(m[1]));
       }
     } catch {
     }
@@ -35437,6 +35638,7 @@ var ReadOnlyError = class extends Error {
 };
 var AUTH_ERRORS = /(403|401|Permission to .* denied|not allowed to push|Authentication failed|could not read Username|protected branch|GH006|GH013|refusing to allow|Write access to repository not granted)/i;
 var RACE_ERRORS = /(\[rejected\].*\((?:fetch first|non-fast-forward|stale info)\)|non-fast-forward|fetch first|cannot lock ref|failed to update ref|incorrect old value)/i;
+var EXTRA_PATH = /^(badge\.json|capsules\/[0-9a-f]{8,32}\/[0-9a-f]{12}-cap_[0-9a-f]{16}\.json)$/;
 var DEFAULT_AUTHOR = { name: "flakeprint[bot]", email: "flakeprint-bot@users.noreply.github.com" };
 var HistoryStore = class {
   opts;
@@ -35672,6 +35874,47 @@ var HistoryStore = class {
   }
   async hasHead() {
     return (await this.run(["rev-parse", "--verify", "--quiet", "HEAD"])).code === 0;
+  }
+  /**
+   * Write non-shard files (badge, evidence capsules) in one commit. `immutable` files are skipped
+   * when they already exist; others are replaced only when the content differs. Races retry.
+   */
+  async writeFiles(files, message, maxAttempts = 6) {
+    for (const f of files) if (!EXTRA_PATH.test(f.path)) throw new Error(`refusing to write unexpected path: ${f.path}`);
+    const sleep = this.opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+    let last = "";
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      if (attempt > 1) {
+        await sleep(Math.round(400 * 2 ** (attempt - 2) * (0.5 + Math.random())));
+        await this.fetch();
+      }
+      const todo = [];
+      for (const f of files) {
+        if (await this.pathExists(f.path)) {
+          if (f.immutable) continue;
+          const cur = await this.run(["cat-file", "blob", `HEAD:${f.path}`]);
+          if (cur.code === 0 && Buffer.compare(cur.stdout, f.content) === 0) continue;
+        }
+        todo.push(f);
+      }
+      if (!todo.length) return { written: [], attempts: attempt };
+      for (const f of todo) {
+        const abs = join2(this.opts.dir, f.path);
+        await mkdir2(dirname3(abs), { recursive: true });
+        await writeFile2(abs, f.content);
+        await this.must(["add", "--", f.path]);
+      }
+      await this.must(["commit", "--quiet", "--no-verify", "-m", message]);
+      const push = await this.run(["push", "--quiet", "--porcelain", "origin", `HEAD:refs/heads/${this.opts.branch}`]);
+      if (push.code === 0) {
+        this.branchExists = true;
+        return { written: todo.map((f) => f.path), attempts: attempt };
+      }
+      const err = push.stderr + push.stdout.toString("utf8");
+      if (AUTH_ERRORS.test(err) && !RACE_ERRORS.test(err)) throw new ReadOnlyError(`cannot push to ${this.opts.branch}: ${scrub(err)}`);
+      last = scrub(err);
+    }
+    throw new Error(`could not push files after ${maxAttempts} attempts: ${last}`);
   }
   /**
    * Add one shard and push. Idempotent: if the path already exists on the branch (the same attempt
@@ -35987,6 +36230,152 @@ async function proposeQuarantine(o) {
   return { proposed, pr: { number: pr.number, url: pr.html_url, action: "created" } };
 }
 
+// src/issues.ts
+var LABEL = "flakeprint";
+var MARK = /<!-- flakeprint:test:([0-9a-f]+) -->/;
+function issueTestHash(i) {
+  return MARK.exec(i.body ?? "")?.[1];
+}
+async function listFlakeIssues(api, repo, state = "open") {
+  const out = [];
+  for (let page = 1; page <= 10; page++) {
+    const list = await api.request("GET", `/repos/${repo}/issues?labels=${LABEL}&state=${state}&per_page=100&page=${page}`);
+    out.push(...list.filter((i) => !i.pull_request));
+    if (list.length < 100) break;
+  }
+  return out;
+}
+function acknowledged(i) {
+  const labels = (i.labels ?? []).map((l) => typeof l === "string" ? l : l.name);
+  return (i.assignees?.length ?? 0) > 0 || labels.includes("flakeprint:ack") || (i.comments ?? 0) > 1;
+}
+async function syncFlakeIssues(o) {
+  const flaky = o.findings.filter((f) => f.state === "confirmed-flaky");
+  if (!flaky.length) return [];
+  await o.api.request("POST", `/repos/${o.repo}/labels`, { name: LABEL, color: "f29513", description: "Flaky test tracked by Flakeprint" }).catch((e) => {
+    if (!(e instanceof ApiError) || e.status !== 422) throw e;
+  });
+  const existing = await listFlakeIssues(o.api, o.repo, "all");
+  const byHash = /* @__PURE__ */ new Map();
+  for (const i of existing.sort((a, b) => a.number - b.number)) {
+    const h = issueTestHash(i);
+    if (h) byHash.set(h, i);
+  }
+  const out = [];
+  for (const f of flaky) {
+    const owners = o.owners(f.file);
+    const cur = byHash.get(f.idHash);
+    if (!cur) {
+      const users = o.assignOwners ? owners.filter((x) => !x.includes("/")).map((x) => x.replace(/^@/, "")).slice(0, 5) : [];
+      const created = await o.api.request("POST", `/repos/${o.repo}/issues`, {
+        title: `Flaky test: ${f.name.slice(0, 200)}`,
+        body: issueBody(f, owners, o.dashboardUrl),
+        labels: [LABEL, ...o.labels ?? []],
+        ...users.length ? { assignees: users } : {}
+      });
+      if (o.projectItem) await o.projectItem(created.node_id).catch(() => void 0);
+      out.push({ number: created.number, action: "created" });
+      continue;
+    }
+    const comments = await o.api.request("GET", `/repos/${o.repo}/issues/${cur.number}/comments?per_page=100`);
+    const marker = `<!-- flakeprint:evidence:${f.sha}:${f.settingsKey} -->`;
+    if (comments.some((c) => c.body?.includes(marker)) || (cur.body ?? "").includes(`commit \`${f.sha.slice(0, 7)}\``)) {
+      out.push({ number: cur.number, action: "unchanged" });
+      continue;
+    }
+    const reopened = cur.state === "closed";
+    if (reopened) await o.api.request("PATCH", `/repos/${o.repo}/issues/${cur.number}`, { state: "open" });
+    await o.api.request("POST", `/repos/${o.repo}/issues/${cur.number}/comments`, {
+      body: `${marker}
+${reopened ? "Flaky again after being closed. " : ""}Flaked again on \`${f.sha.slice(0, 7)}\` (${f.pattern}): ${f.evidence.filter((e) => e.sha === f.sha).map((e) => `[${e.outcome} #${e.runAttempt}](${e.links.job ?? e.links.attempt})`).join(" \xB7 ")}${f.fingerprintChanged ? "\n\n\u26A0\uFE0F The error fingerprint changed." : ""}`
+    });
+    out.push({ number: cur.number, action: reopened ? "reopened" : "commented" });
+  }
+  return out;
+}
+function projectAdder(api, projectUrl) {
+  const m = /github\.com\/(orgs|users)\/([^/]+)\/projects\/(\d+)/.exec(projectUrl);
+  if (!m) return void 0;
+  let projectId;
+  return async (issueNodeId) => {
+    if (!projectId) {
+      const field = m[1] === "orgs" ? "organization" : "user";
+      const r = await api.request("POST", "/graphql", { query: `query($l:String!,$n:Int!){ ${field}(login:$l){ projectV2(number:$n){ id } } }`, variables: { l: m[2], n: Number(m[3]) } });
+      projectId = r.data?.[field]?.projectV2?.id;
+      if (!projectId) throw new Error("project not found");
+    }
+    await api.request("POST", "/graphql", { query: "mutation($p:ID!,$c:ID!){ addProjectV2ItemById(input:{projectId:$p,contentId:$c}){ item { id } } }", variables: { p: projectId, c: issueNodeId } });
+  };
+}
+
+// src/digest.ts
+import { readFile as readFile3 } from "node:fs/promises";
+import { join as join5 } from "node:path";
+async function workspaceOwners(ws) {
+  for (const p of [".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS"]) {
+    try {
+      const rules = parseCodeowners(await readFile3(join5(ws, p), "utf8"));
+      return (f) => f ? ownersFor(rules, f) : [];
+    } catch {
+    }
+  }
+  return () => [];
+}
+async function runDigest(o) {
+  const now = o.now ?? /* @__PURE__ */ new Date();
+  const stats = buildTestStats(o.shards, { now });
+  const health = new Map(stats.map((s) => [s.idHash, testHealth(s, 14, now.getTime())]));
+  const owners = await workspaceOwners(o.workspace);
+  const issues = o.api ? await listFlakeIssues(o.api, o.repo, "open") : [];
+  const closed = [];
+  const overdue = [];
+  const notifications = [];
+  for (const i of issues) {
+    const s = stats.find((x) => x.idHash === issueTestHash(i));
+    if (s && recoveryVerified(s, o.recoveryRuns).verified && o.api && !o.dryRun) {
+      await o.api.request("POST", `/repos/${o.repo}/issues/${i.number}/comments`, { body: `Recovered: ${recoveryVerified(s, o.recoveryRuns).reason}. Closing; Flakeprint reopens it if the test flakes again.` });
+      await o.api.request("PATCH", `/repos/${o.repo}/issues/${i.number}`, { state: "closed", state_reason: "completed" });
+      closed.push(i.number);
+      continue;
+    }
+    if (now.getTime() - Date.parse(i.created_at) > o.slaDays * 864e5) {
+      overdue.push(i.number);
+      if (o.api && !o.dryRun) await o.api.request("POST", `/repos/${o.repo}/issues/${i.number}/labels`, { labels: ["flakeprint:overdue"] }).catch(() => void 0);
+      notifications.push({ event: "escalation", key: `escalation:${i.number}:${now.toISOString().slice(0, 10)}`, title: `Flaky test open for more than ${o.slaDays} days: #${i.number}`, text: i.title, url: i.html_url, severity: acknowledged(i) ? "warning" : "critical" });
+    }
+  }
+  try {
+    const q = parseQuarantine(await readFile3(join5(o.workspace, o.quarantineFile), "utf8")).config;
+    for (const e of q.entries) {
+      const st = entryStatus(e, now);
+      if (st !== "active") notifications.push({ event: "quarantine-expiry", key: `quarantine:${e.test}:${e.expires}:${st}`, title: `Quarantine ${st}: ${e.test.split("::").pop()}`, text: `Expires ${e.expires}. Owner ${e.owner}. Re-review or remove the entry.`, severity: st === "escalated" ? "critical" : "warning" });
+    }
+  } catch {
+  }
+  const from = new Date(now.getTime() - 7 * 864e5).toISOString();
+  const open2 = issues.filter((i) => !closed.includes(i.number));
+  const markdown = renderDigest({
+    repo: o.repo,
+    from,
+    to: now.toISOString(),
+    stats,
+    health: (s) => health.get(s.idHash) ?? "healthy",
+    owners,
+    slaDays: o.slaDays,
+    issues: open2.map((i) => ({ number: i.number, title: i.title, url: i.html_url, createdAt: i.created_at, assignees: (i.assignees ?? []).map((a) => a.login), acknowledged: acknowledged(i), ...issueTestHash(i) ? { idHash: issueTestHash(i) } : {} })),
+    ...o.dashboardUrl ? { dashboardUrl: o.dashboardUrl } : {}
+  });
+  const ov = repoOverview(o.shards, stats, { now });
+  const r = { markdown, badge: badgeJson(ov.flaky, ov.tracked), closed, overdue, notifications: applyPolicy(notifications, o.policy) };
+  if (o.api && !o.dryRun) {
+    const prev = await o.api.request("GET", `/repos/${o.repo}/issues?labels=flakeprint-digest&state=open&per_page=20`);
+    const created = await o.api.request("POST", `/repos/${o.repo}/issues`, { title: `Flakeprint weekly digest ${now.toISOString().slice(0, 10)}`, body: markdown, labels: ["flakeprint-digest"] });
+    for (const p of prev.filter((x) => !x.pull_request && x.body?.includes("<!-- flakeprint:digest -->"))) await o.api.request("PATCH", `/repos/${o.repo}/issues/${p.number}`, { state: "closed" });
+    r.issue = { number: created.number, url: created.html_url };
+  }
+  return r;
+}
+
 // src/main.ts
 var MAX_REPORT_BYTES = 50 * 1024 * 1024;
 function intInput(name, def) {
@@ -36012,6 +36401,7 @@ async function run() {
   const mode = (getInput("mode") || "both").trim();
   if (mode === "compact") return runCompact();
   if (mode === "quarantine-propose") return runPropose();
+  if (mode === "digest") return runDigestMode();
   if (!["record", "analyze", "both"].includes(mode)) throw new Error(`input "mode" must be record, analyze, both or compact, got "${mode}"`);
   const token = getInput("token");
   if (token) setSecret(token);
@@ -36036,7 +36426,7 @@ async function run() {
   for (const file of files) {
     const rel = relative(ctx.workspace, file).replace(/\\/g, "/");
     try {
-      const buf = await readFile3(file);
+      const buf = await readFile4(file);
       if (buf.length > MAX_REPORT_BYTES) {
         warn(`${rel} skipped: larger than ${MAX_REPORT_BYTES / 1024 / 1024} MB`);
         continue;
@@ -36104,7 +36494,7 @@ async function run() {
   const readOnlyReason = dryRun ? "dry-run" : ctx.isForkPr ? "pull request from a fork (no write token)" : mode === "analyze" ? "mode=analyze" : !token ? "no token" : void 0;
   let writeStatus = readOnlyReason ? `not written: ${readOnlyReason}` : "pending";
   const remoteUrl = process.env.FLAKEPRINT_REMOTE_URL || `${ctx.serverUrl}/${ctx.repo}.git`;
-  const dir = await mkdtemp(join5(ctx.temp, "flakeprint-"));
+  const dir = await mkdtemp(join6(ctx.temp, "flakeprint-"));
   const store = new HistoryStore({ dir, remoteUrl, branch: dataBranch, ...token ? { token } : {}, log: (m) => info(m), partialClone: boolInput("partial-clone", false) });
   let shards = [shard];
   let report;
@@ -36143,10 +36533,22 @@ async function run() {
       }
       report = analyze(shards, { repo: ctx.repo, sha: ctx.sha }, classify);
     }
+    if (report && historyOk && !readOnlyReason && mode !== "record" && boolInput("evidence-capsules", true)) {
+      const caps = report.findings.filter((f) => f.state === "confirmed-flaky").map((f) => evidenceCapsule(report, f));
+      if (caps.length) {
+        try {
+          const w = await store.writeFiles(caps.map((c) => ({ path: capsulePath(c), content: Buffer.from(JSON.stringify(c, null, 2) + "\n"), immutable: true })), `flakeprint: ${caps.length} evidence capsule(s) for ${ctx.sha.slice(0, 7)}`, maxPushAttempts);
+          if (w.written.length) info(`Evidence capsules written: ${w.written.join(", ")}`);
+          setOutput("capsules", JSON.stringify(caps.map((c) => c.id)));
+        } catch (e) {
+          warn(`Could not write evidence capsules: ${e.message}`);
+        }
+      }
+    }
   } finally {
     await rm2(dir, { recursive: true, force: true }).catch(() => void 0);
   }
-  const reportPath = getInput("report-path") || join5(ctx.temp, "flakeprint-report.json");
+  const reportPath = getInput("report-path") || join6(ctx.temp, "flakeprint-report.json");
   await writeFile3(reportPath, JSON.stringify({ attempt, shardPath: path6, writeStatus, report: report ?? null }, null, 2));
   setOutput("report-path", reportPath);
   setOutput("shard-path", path6);
@@ -36162,6 +36564,7 @@ async function run() {
       warning(`${f.name}: ${f.explanation}`, { title: `Flakeprint: confirmed flaky (${f.pattern})`, ...f.file ? { file: f.file } : {} });
     }
   }
+  await followUps({ ctx, token, report, warn, readOnly: !!readOnlyReason });
   await prIntegration({ ctx, token, report, warn, extra: qEval && (qEval.covered.length || qEval.fingerprintChanged.length || qEval.expired.length) ? [quarantineSummary(qEval, suppressed)] : [] });
   const summary2 = renderSummary({ ...report ? { report } : {}, attempt, shardPath: path6, writeStatus, dataBranch, reportFiles, warnings }) + (qEval ? "\n" + quarantineSummary(qEval, suppressed) : "");
   if (process.env.GITHUB_STEP_SUMMARY) await summary.addRaw(summary2).write();
@@ -36175,11 +36578,88 @@ async function run() {
 function listInput(name) {
   return getInput(name).split(/[\n,]/).map((x) => x.trim()).filter(Boolean);
 }
+function notifyPolicy() {
+  const events = listInput("notify-events");
+  const sev = choice("notify-min-severity", ["info", "warning", "critical"], "info");
+  return { ...DEFAULT_NOTIFY_POLICY, ...events.length ? { events } : {}, minSeverity: sev, maxPerRun: Math.max(1, intInput("notify-max-per-run", 5)) };
+}
+async function notifyAll(list, warn) {
+  const raw = getInput("notify");
+  if (!raw.trim() || !list.length) return;
+  let targets;
+  try {
+    targets = parseTargets(raw);
+  } catch (e) {
+    return warn(e.message);
+  }
+  for (const t of targets) setSecret(t.url);
+  const res = await send(targets, list);
+  for (const r of res) if (!r.ok) warn(`notification to ${r.target} failed (${r.status ?? r.error})`);
+  info(`Sent ${res.filter((r) => r.ok).length} notification(s)`);
+}
+async function followUps(o) {
+  const { ctx, token, report, warn } = o;
+  if (!report) return;
+  const runUrl = `${ctx.serverUrl}/${ctx.repo}/actions/runs/${ctx.runId}/attempts/${ctx.runAttempt}`;
+  await notifyAll(applyPolicy(eventsFromReport(report, runUrl), notifyPolicy()), warn).catch((e) => warn(`notifications: ${e.message}`));
+  if (!boolInput("issues", false) || !token || o.readOnly || ctx.isForkPr) return;
+  try {
+    const api = new Api({ apiUrl: ctx.apiUrl, token });
+    const project = getInput("project-url").trim();
+    const r = await syncFlakeIssues({
+      api,
+      repo: ctx.repo,
+      findings: report.findings,
+      owners: await workspaceOwners(ctx.workspace),
+      assignOwners: boolInput("assign-owners", false),
+      labels: listInput("issue-labels"),
+      ...project ? { projectItem: projectAdder(api, project) } : {}
+    });
+    if (r.length) info(`Issues: ${r.map((x) => `#${x.number} ${x.action}`).join(", ")}`);
+  } catch (e) {
+    warn(`Could not update issues (grant "issues: write"): ${e.message}`);
+  }
+}
+async function runDigestMode() {
+  const token = getInput("token");
+  if (token) setSecret(token);
+  const ctx = readContext();
+  const warn = (m) => warning(m);
+  const dir = await mkdtemp(join6(ctx.temp, "flakeprint-"));
+  const store = new HistoryStore({ dir, remoteUrl: process.env.FLAKEPRINT_REMOTE_URL || `${ctx.serverUrl}/${ctx.repo}.git`, branch: getInput("data-branch") || "flakeprint-data", ...token ? { token } : {}, log: (m) => info(m) });
+  try {
+    await store.init();
+    const { shards, snapshots } = await store.loadAll();
+    const raw = [...shards.values(), ...[...snapshots.values()].flat()];
+    const dryRun = boolInput("dry-run", false);
+    const r = await runDigest({
+      ...token ? { api: new Api({ apiUrl: ctx.apiUrl, token }) } : {},
+      repo: ctx.repo,
+      workspace: ctx.workspace,
+      shards: applyRenames(raw, detectRenames(raw)),
+      slaDays: Math.max(1, intInput("sla-days", 14)),
+      recoveryRuns: Math.max(1, intInput("recovery-runs", 5)) * 2,
+      dryRun,
+      policy: notifyPolicy(),
+      quarantineFile: getInput("quarantine-file") || ".flakeprint/quarantine.yml"
+    });
+    if (!dryRun && store.branchExists) {
+      await store.writeFiles([{ path: "badge.json", content: Buffer.from(JSON.stringify(r.badge) + "\n"), immutable: false }], "flakeprint: update badge").catch((e) => warn(`badge: ${e.message}`));
+    }
+    await notifyAll(r.notifications, warn);
+    setOutput("digest-issue", r.issue?.url ?? "");
+    info(`Digest: closed ${r.closed.length} recovered issue(s), ${r.overdue.length} overdue. Badge: ${r.badge.message}.`);
+    info(`Badge URL: https://img.shields.io/endpoint?url=${encodeURIComponent(`https://raw.githubusercontent.com/${ctx.repo}/${getInput("data-branch") || "flakeprint-data"}/badge.json`)}`);
+    if (process.env.GITHUB_STEP_SUMMARY) await summary.addRaw(r.markdown).write();
+  } finally {
+    await rm2(dir, { recursive: true, force: true }).catch(() => void 0);
+  }
+}
 async function runPropose() {
   const token = getInput("token");
   if (token) setSecret(token);
   const ctx = readContext();
-  const dir = await mkdtemp(join5(ctx.temp, "flakeprint-"));
+  const dir = await mkdtemp(join6(ctx.temp, "flakeprint-"));
   const store = new HistoryStore({ dir, remoteUrl: process.env.FLAKEPRINT_REMOTE_URL || `${ctx.serverUrl}/${ctx.repo}.git`, branch: getInput("data-branch") || "flakeprint-data", ...token ? { token } : {}, log: (m) => info(m) });
   try {
     await store.init();
@@ -36217,7 +36697,7 @@ async function runCompact() {
   const ctx = readContext();
   const dataBranch = getInput("data-branch") || "flakeprint-data";
   const retention = getInput("retention-days").trim();
-  const dir = await mkdtemp(join5(ctx.temp, "flakeprint-"));
+  const dir = await mkdtemp(join6(ctx.temp, "flakeprint-"));
   const store = new HistoryStore({ dir, remoteUrl: process.env.FLAKEPRINT_REMOTE_URL || `${ctx.serverUrl}/${ctx.repo}.git`, branch: dataBranch, ...token ? { token } : {}, log: (m) => info(m) });
   try {
     await store.init();

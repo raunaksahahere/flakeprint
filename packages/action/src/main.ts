@@ -10,6 +10,13 @@ import {
   detectRenames,
   renderPrComment,
   statusDecision,
+  DEFAULT_NOTIFY_POLICY,
+  applyPolicy,
+  capsulePath,
+  eventsFromReport,
+  evidenceCapsule,
+  parseTargets,
+  sendNotifications,
   countResults,
   encodeShard,
   jobKey,
@@ -17,7 +24,7 @@ import {
   settingsKey,
   shardPath,
 } from '@flakeprint/core';
-import type { AnalysisReport, AttemptRecord, AttemptShard, ParsedReport, QuarantineEvaluation, QuarantineMode, StatusPolicy } from '@flakeprint/core';
+import type { AnalysisReport, AttemptRecord, AttemptShard, Notification, NotifyEvent, NotifyPolicy, ParsedReport, QuarantineEvaluation, QuarantineMode, StatusPolicy } from '@flakeprint/core';
 import { buildSettings, parseTestOutcome, readContext, readEnv, resolveJobUrl, runLinks } from './context.ts';
 import { createHash } from 'node:crypto';
 import { HistoryStore, ReadOnlyError } from './history.ts';
@@ -26,6 +33,8 @@ import { Api } from './api.ts';
 import { setCommitStatus, upsertStickyComment } from './pr.ts';
 import { applyQuarantine, loadQuarantine, quarantineSummary } from './quarantine.ts';
 import { proposeQuarantine } from './propose.ts';
+import { projectAdder, syncFlakeIssues } from './issues.ts';
+import { runDigest, workspaceOwners } from './digest.ts';
 
 const MAX_REPORT_BYTES = 50 * 1024 * 1024;
 
@@ -55,6 +64,7 @@ export async function run(): Promise<void> {
   const mode = (core.getInput('mode') || 'both').trim();
   if (mode === 'compact') return runCompact();
   if (mode === 'quarantine-propose') return runPropose();
+  if (mode === 'digest') return runDigestMode();
   if (!['record', 'analyze', 'both'].includes(mode)) throw new Error(`input "mode" must be record, analyze, both or compact, got "${mode}"`);
   const token = core.getInput('token');
   if (token) core.setSecret(token);
@@ -198,6 +208,20 @@ export async function run(): Promise<void> {
       }
       report = analyze(shards, { repo: ctx.repo, sha: ctx.sha }, classify);
     }
+
+    // Evidence capsules: one immutable, content-addressed record per confirmed detection.
+    if (report && historyOk && !readOnlyReason && mode !== 'record' && boolInput('evidence-capsules', true)) {
+      const caps = report.findings.filter((f) => f.state === 'confirmed-flaky').map((f) => evidenceCapsule(report!, f));
+      if (caps.length) {
+        try {
+          const w = await store.writeFiles(caps.map((c) => ({ path: capsulePath(c), content: Buffer.from(JSON.stringify(c, null, 2) + '\n'), immutable: true })), `flakeprint: ${caps.length} evidence capsule(s) for ${ctx.sha.slice(0, 7)}`, maxPushAttempts);
+          if (w.written.length) core.info(`Evidence capsules written: ${w.written.join(', ')}`);
+          core.setOutput('capsules', JSON.stringify(caps.map((c) => c.id)));
+        } catch (e) {
+          warn(`Could not write evidence capsules: ${(e as Error).message}`);
+        }
+      }
+    }
   } finally {
     await rm(dir, { recursive: true, force: true }).catch(() => undefined);
   }
@@ -220,6 +244,7 @@ export async function run(): Promise<void> {
     }
   }
   // 3b. Pull-request comment (sticky, edited in place), preview file and commit status.
+  await followUps({ ctx, token, report, warn, readOnly: !!readOnlyReason });
   await prIntegration({ ctx, token, report, warn, extra: qEval && (qEval.covered.length || qEval.fingerprintChanged.length || qEval.expired.length) ? [quarantineSummary(qEval, suppressed)] : [] });
 
   const summary = renderSummary({ ...(report ? { report } : {}), attempt, shardPath: path, writeStatus, dataBranch, reportFiles, warnings }) + (qEval ? '\n' + quarantineSummary(qEval, suppressed) : '');
@@ -236,6 +261,89 @@ export async function run(): Promise<void> {
 
 function listInput(name: string): string[] {
   return core.getInput(name).split(/[\n,]/).map((x) => x.trim()).filter(Boolean);
+}
+
+function notifyPolicy(): NotifyPolicy {
+  const events = listInput('notify-events') as NotifyEvent[];
+  const sev = choice<'info' | 'warning' | 'critical'>('notify-min-severity', ['info', 'warning', 'critical'] as const, 'info');
+  return { ...DEFAULT_NOTIFY_POLICY, ...(events.length ? { events } : {}), minSeverity: sev, maxPerRun: Math.max(1, intInput('notify-max-per-run', 5)) };
+}
+
+async function notifyAll(list: Notification[], warn: (m: string) => void) {
+  const raw = core.getInput('notify');
+  if (!raw.trim() || !list.length) return;
+  let targets;
+  try {
+    targets = parseTargets(raw);
+  } catch (e) {
+    return warn((e as Error).message);
+  }
+  for (const t of targets) core.setSecret(t.url);
+  const res = await sendNotifications(targets, list);
+  for (const r of res) if (!r.ok) warn(`notification to ${r.target} failed (${r.status ?? r.error})`);
+  core.info(`Sent ${res.filter((r) => r.ok).length} notification(s)`);
+}
+
+/** Issues, Projects and notifications after analysis. Each part is optional and never fails the job. */
+async function followUps(o: { ctx: ReturnType<typeof readContext>; token: string; report: AnalysisReport | undefined; warn: (m: string) => void; readOnly: boolean }) {
+  const { ctx, token, report, warn } = o;
+  if (!report) return;
+  const runUrl = `${ctx.serverUrl}/${ctx.repo}/actions/runs/${ctx.runId}/attempts/${ctx.runAttempt}`;
+  await notifyAll(applyPolicy(eventsFromReport(report, runUrl), notifyPolicy()), warn).catch((e: Error) => warn(`notifications: ${e.message}`));
+  if (!boolInput('issues', false) || !token || o.readOnly || ctx.isForkPr) return;
+  try {
+    const api = new Api({ apiUrl: ctx.apiUrl, token });
+    const project = core.getInput('project-url').trim();
+    const r = await syncFlakeIssues({
+      api,
+      repo: ctx.repo,
+      findings: report.findings,
+      owners: await workspaceOwners(ctx.workspace),
+      assignOwners: boolInput('assign-owners', false),
+      labels: listInput('issue-labels'),
+      ...(project ? { projectItem: projectAdder(api, project) } : {}),
+    });
+    if (r.length) core.info(`Issues: ${r.map((x) => `#${x.number} ${x.action}`).join(', ')}`);
+  } catch (e) {
+    warn(`Could not update issues (grant "issues: write"): ${(e as Error).message}`);
+  }
+}
+
+/** `mode: digest` — weekly digest issue, verified-recovery closing, overdue labels, badge, escalations. */
+async function runDigestMode(): Promise<void> {
+  const token = core.getInput('token');
+  if (token) core.setSecret(token);
+  const ctx = readContext();
+  const warn = (m: string) => core.warning(m);
+  const dir = await mkdtemp(join(ctx.temp, 'flakeprint-'));
+  const store = new HistoryStore({ dir, remoteUrl: process.env.FLAKEPRINT_REMOTE_URL || `${ctx.serverUrl}/${ctx.repo}.git`, branch: core.getInput('data-branch') || 'flakeprint-data', ...(token ? { token } : {}), log: (m) => core.info(m) });
+  try {
+    await store.init();
+    const { shards, snapshots } = await store.loadAll();
+    const raw = [...shards.values(), ...[...snapshots.values()].flat()];
+    const dryRun = boolInput('dry-run', false);
+    const r = await runDigest({
+      ...(token ? { api: new Api({ apiUrl: ctx.apiUrl, token }) } : {}),
+      repo: ctx.repo,
+      workspace: ctx.workspace,
+      shards: applyRenames(raw, detectRenames(raw)),
+      slaDays: Math.max(1, intInput('sla-days', 14)),
+      recoveryRuns: Math.max(1, intInput('recovery-runs', 5)) * 2,
+      dryRun,
+      policy: notifyPolicy(),
+      quarantineFile: core.getInput('quarantine-file') || '.flakeprint/quarantine.yml',
+    });
+    if (!dryRun && store.branchExists) {
+      await store.writeFiles([{ path: 'badge.json', content: Buffer.from(JSON.stringify(r.badge) + '\n'), immutable: false }], 'flakeprint: update badge').catch((e: Error) => warn(`badge: ${e.message}`));
+    }
+    await notifyAll(r.notifications, warn);
+    core.setOutput('digest-issue', r.issue?.url ?? '');
+    core.info(`Digest: closed ${r.closed.length} recovered issue(s), ${r.overdue.length} overdue. Badge: ${r.badge.message}.`);
+    core.info(`Badge URL: https://img.shields.io/endpoint?url=${encodeURIComponent(`https://raw.githubusercontent.com/${ctx.repo}/${core.getInput('data-branch') || 'flakeprint-data'}/badge.json`)}`);
+    if (process.env.GITHUB_STEP_SUMMARY) await core.summary.addRaw(r.markdown).write();
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+  }
 }
 
 /** `mode: quarantine-propose` — open a PR that adds repeat-flaky tests to the quarantine file. */

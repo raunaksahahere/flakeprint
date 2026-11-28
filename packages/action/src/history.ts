@@ -47,6 +47,9 @@ export interface WriteResult {
 const AUTH_ERRORS = /(403|401|Permission to .* denied|not allowed to push|Authentication failed|could not read Username|protected branch|GH006|GH013|refusing to allow|Write access to repository not granted)/i;
 const RACE_ERRORS = /(\[rejected\].*\((?:fetch first|non-fast-forward|stale info)\)|non-fast-forward|fetch first|cannot lock ref|failed to update ref|incorrect old value)/i;
 
+/** Non-shard files the Action may write to the data branch. */
+const EXTRA_PATH = /^(badge\.json|capsules\/[0-9a-f]{8,32}\/[0-9a-f]{12}-cap_[0-9a-f]{16}\.json)$/;
+
 const DEFAULT_AUTHOR = { name: 'flakeprint[bot]', email: 'flakeprint-bot@users.noreply.github.com' };
 
 /**
@@ -313,6 +316,48 @@ export class HistoryStore {
 
   private async hasHead(): Promise<boolean> {
     return (await this.run(['rev-parse', '--verify', '--quiet', 'HEAD'])).code === 0;
+  }
+
+  /**
+   * Write non-shard files (badge, evidence capsules) in one commit. `immutable` files are skipped
+   * when they already exist; others are replaced only when the content differs. Races retry.
+   */
+  async writeFiles(files: Array<{ path: string; content: Buffer; immutable: boolean }>, message: string, maxAttempts = 6): Promise<{ written: string[]; attempts: number }> {
+    for (const f of files) if (!EXTRA_PATH.test(f.path)) throw new Error(`refusing to write unexpected path: ${f.path}`);
+    const sleep = this.opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+    let last = '';
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      if (attempt > 1) {
+        await sleep(Math.round(400 * 2 ** (attempt - 2) * (0.5 + Math.random())));
+        await this.fetch();
+      }
+      const todo: typeof files = [];
+      for (const f of files) {
+        if (await this.pathExists(f.path)) {
+          if (f.immutable) continue;
+          const cur = await this.run(['cat-file', 'blob', `HEAD:${f.path}`]);
+          if (cur.code === 0 && Buffer.compare(cur.stdout, f.content) === 0) continue;
+        }
+        todo.push(f);
+      }
+      if (!todo.length) return { written: [], attempts: attempt };
+      for (const f of todo) {
+        const abs = join(this.opts.dir, f.path);
+        await mkdir(dirname(abs), { recursive: true });
+        await writeFile(abs, f.content);
+        await this.must(['add', '--', f.path]);
+      }
+      await this.must(['commit', '--quiet', '--no-verify', '-m', message]);
+      const push = await this.run(['push', '--quiet', '--porcelain', 'origin', `HEAD:refs/heads/${this.opts.branch}`]);
+      if (push.code === 0) {
+        this.branchExists = true;
+        return { written: todo.map((f) => f.path), attempts: attempt };
+      }
+      const err = push.stderr + push.stdout.toString('utf8');
+      if (AUTH_ERRORS.test(err) && !RACE_ERRORS.test(err)) throw new ReadOnlyError(`cannot push to ${this.opts.branch}: ${scrub(err)}`);
+      last = scrub(err);
+    }
+    throw new Error(`could not push files after ${maxAttempts} attempts: ${last}`);
   }
 
   /**
