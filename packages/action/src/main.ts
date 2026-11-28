@@ -21,10 +21,11 @@ import {
   encodeShard,
   jobKey,
   parseReport,
+  parseConfig,
   settingsKey,
   shardPath,
 } from '@flakeprint/core';
-import type { ReportFormat, AnalysisReport, AttemptRecord, AttemptShard, Notification, NotifyEvent, NotifyPolicy, ParsedReport, QuarantineEvaluation, QuarantineMode, StatusPolicy } from '@flakeprint/core';
+import type { FlakeprintConfig, ReportFormat, AnalysisReport, AttemptRecord, AttemptShard, Notification, NotifyEvent, NotifyPolicy, ParsedReport, QuarantineEvaluation, QuarantineMode, StatusPolicy } from '@flakeprint/core';
 import { buildSettings, parseTestOutcome, readContext, readEnv, resolveJobUrl, runLinks } from './context.ts';
 import { createHash } from 'node:crypto';
 import { HistoryStore, ReadOnlyError } from './history.ts';
@@ -109,7 +110,11 @@ export async function run(): Promise<void> {
   }
   if (!reportFiles.length) warn(`No test reports matched "${patterns.replace(/\n/g, ', ')}". The attempt is recorded with zero tests so missing results stay visible.`);
 
-  const results = buildResults(reports, { workspace: ctx.workspace });
+  // .flakeprint.yml privacy settings apply before anything is stored.
+  const cfgText = await readFile(join(ctx.workspace, '.flakeprint.yml'), 'utf8').catch(() => undefined);
+  const { config: fpConfig, errors: cfgErrors } = parseConfig(cfgText);
+  for (const e of cfgErrors) warn(`.flakeprint.yml: ${e}`);
+  const results = applyPrivacy(buildResults(reports, { workspace: ctx.workspace }), fpConfig);
   const jobUrl = await resolveJobUrl(ctx, token, (m) => core.info(m));
   const links: AttemptRecord['links'] = { ...runLinks(ctx), ...(jobUrl ? { job: jobUrl } : {}) };
   const attempt: AttemptRecord = {
@@ -259,6 +264,35 @@ export async function run(): Promise<void> {
   } else if (testOutcome === 'failure' && failOnTestFailure) {
     core.setFailed(`The test step failed (test-outcome=failure). Flakeprint keeps that result; see the job summary for which failures are flaky.`);
   }
+}
+
+/** Extra redaction patterns, message length and the no-messages option from `.flakeprint.yml`. */
+function applyPrivacy(results: ReturnType<typeof buildResults>, cfg: FlakeprintConfig) {
+  const pats = cfg.privacy.redactPatterns.flatMap((p) => {
+    try {
+      return [new RegExp(p, 'g')];
+    } catch {
+      return [];
+    }
+  });
+  const clean = (s?: string) => {
+    if (s === undefined) return undefined;
+    let out = s;
+    for (const re of pats) out = out.replace(re, '[REDACTED]');
+    return out.slice(0, cfg.privacy.maxMessageChars);
+  };
+  return results.map((r) => {
+    if (!cfg.privacy.storeMessages) {
+      const { message: _m, details: _d, ...rest } = r;
+      return rest;
+    }
+    const out = { ...r };
+    const m = clean(r.message);
+    const d = clean(r.details);
+    if (m !== undefined) out.message = m;
+    if (d !== undefined) out.details = d;
+    return out;
+  });
 }
 
 function listInput(name: string): string[] {

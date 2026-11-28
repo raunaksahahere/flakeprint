@@ -20815,7 +20815,7 @@ var require_merge = __commonJS({
     var identity = require_identity();
     var Scalar = require_Scalar();
     var MERGE_KEY = "<<";
-    var merge = {
+    var merge2 = {
       identify: (value) => value === MERGE_KEY || typeof value === "symbol" && value.description === MERGE_KEY,
       default: "key",
       tag: "tag:yaml.org,2002:merge",
@@ -20825,7 +20825,7 @@ var require_merge = __commonJS({
       }),
       stringify: () => MERGE_KEY
     };
-    var isMergeKey = (ctx, key) => (merge.identify(key) || identity.isScalar(key) && (!key.type || key.type === Scalar.Scalar.PLAIN) && merge.identify(key.value)) && ctx?.doc.schema.tags.some((tag) => tag.tag === merge.tag && tag.default);
+    var isMergeKey = (ctx, key) => (merge2.identify(key) || identity.isScalar(key) && (!key.type || key.type === Scalar.Scalar.PLAIN) && merge2.identify(key.value)) && ctx?.doc.schema.tags.some((tag) => tag.tag === merge2.tag && tag.default);
     function addMergeToJSMap(ctx, map, value) {
       const source = resolveAliasValue(ctx, value);
       if (identity.isSeq(source))
@@ -20864,7 +20864,7 @@ var require_merge = __commonJS({
     }
     exports2.addMergeToJSMap = addMergeToJSMap;
     exports2.isMergeKey = isMergeKey;
-    exports2.merge = merge;
+    exports2.merge = merge2;
   }
 });
 
@@ -20873,15 +20873,15 @@ var require_addPairToJSMap = __commonJS({
   "../../node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/nodes/addPairToJSMap.js"(exports2) {
     "use strict";
     var log = require_log();
-    var merge = require_merge();
+    var merge2 = require_merge();
     var stringify2 = require_stringify();
     var identity = require_identity();
     var toJS = require_toJS();
     function addPairToJSMap(ctx, map, { key, value }) {
       if (identity.isNode(key) && key.addToJSMap)
         key.addToJSMap(ctx, map, value);
-      else if (merge.isMergeKey(ctx, key))
-        merge.addMergeToJSMap(ctx, map, value);
+      else if (merge2.isMergeKey(ctx, key))
+        merge2.addMergeToJSMap(ctx, map, value);
       else {
         const jsKey = toJS.toJS(key, "", ctx);
         if (map instanceof Map) {
@@ -22272,7 +22272,7 @@ var require_schema3 = __commonJS({
     var bool = require_bool2();
     var float = require_float2();
     var int = require_int2();
-    var merge = require_merge();
+    var merge2 = require_merge();
     var omap = require_omap();
     var pairs = require_pairs();
     var set = require_set();
@@ -22292,7 +22292,7 @@ var require_schema3 = __commonJS({
       float.floatExp,
       float.float,
       binary.binary,
-      merge.merge,
+      merge2.merge,
       omap.omap,
       pairs.pairs,
       set.set,
@@ -22318,7 +22318,7 @@ var require_tags = __commonJS({
     var schema = require_schema();
     var schema$1 = require_schema2();
     var binary = require_binary();
-    var merge = require_merge();
+    var merge2 = require_merge();
     var omap = require_omap();
     var pairs = require_pairs();
     var schema$2 = require_schema3();
@@ -22343,7 +22343,7 @@ var require_tags = __commonJS({
       intOct: int.intOct,
       intTime: timestamp.intTime,
       map: map.map,
-      merge: merge.merge,
+      merge: merge2.merge,
       null: _null.nullTag,
       omap: omap.omap,
       pairs: pairs.pairs,
@@ -22353,7 +22353,7 @@ var require_tags = __commonJS({
     };
     var coreKnownTags = {
       "tag:yaml.org,2002:binary": binary.binary,
-      "tag:yaml.org,2002:merge": merge.merge,
+      "tag:yaml.org,2002:merge": merge2.merge,
       "tag:yaml.org,2002:omap": omap.omap,
       "tag:yaml.org,2002:pairs": pairs.pairs,
       "tag:yaml.org,2002:set": set.set,
@@ -22362,7 +22362,7 @@ var require_tags = __commonJS({
     function getTags(customTags, schemaName, addMergeTag) {
       const schemaTags = schemas.get(schemaName);
       if (schemaTags && !customTags) {
-        return addMergeTag && !schemaTags.includes(merge.merge) ? schemaTags.concat(merge.merge) : schemaTags.slice();
+        return addMergeTag && !schemaTags.includes(merge2.merge) ? schemaTags.concat(merge2.merge) : schemaTags.slice();
       }
       let tags = schemaTags;
       if (!tags) {
@@ -22380,7 +22380,7 @@ var require_tags = __commonJS({
         tags = customTags(tags.slice());
       }
       if (addMergeTag)
-        tags = tags.concat(merge.merge);
+        tags = tags.concat(merge2.merge);
       return tags.reduce((tags2, tag) => {
         const tagObj = typeof tag === "string" ? tagsByName[tag] : tag;
         if (!tagObj) {
@@ -22409,11 +22409,11 @@ var require_Schema = __commonJS({
     var tags = require_tags();
     var sortMapEntriesByKey = (a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
     var Schema = class _Schema {
-      constructor({ compat, customTags, merge, resolveKnownTags, schema, sortMapEntries, toStringDefaults }) {
+      constructor({ compat, customTags, merge: merge2, resolveKnownTags, schema, sortMapEntries, toStringDefaults }) {
         this.compat = Array.isArray(compat) ? tags.getTags(compat, "compat") : compat ? tags.getTags(null, compat) : null;
         this.name = typeof schema === "string" && schema || "core";
         this.knownTags = resolveKnownTags ? tags.coreKnownTags : {};
-        this.tags = tags.getTags(customTags, this.name, merge);
+        this.tags = tags.getTags(customTags, this.name, merge2);
         this.toStringOptions = toStringDefaults ?? null;
         Object.defineProperty(this, identity.MAP, { value: map.map });
         Object.defineProperty(this, identity.SCALAR, { value: string.string });
@@ -26380,7 +26380,7 @@ var require_public_api = __commonJS({
       }
       return doc;
     }
-    function parse2(src, reviver, options) {
+    function parse3(src, reviver, options) {
       let _reviver = void 0;
       if (typeof reviver === "function") {
         _reviver = reviver;
@@ -26421,7 +26421,7 @@ var require_public_api = __commonJS({
         return value.toString(options);
       return new Document.Document(value, _replacer, options).toString(options);
     }
-    exports2.parse = parse2;
+    exports2.parse = parse3;
     exports2.parseAllDocuments = parseAllDocuments;
     exports2.parseDocument = parseDocument;
     exports2.stringify = stringify2;
@@ -35468,6 +35468,9 @@ function issueBody(f, owners, dashboardUrl) {
   ].join("\n");
 }
 
+// ../core/src/retry.ts
+var DEFAULT_RETRY_POLICY = { enabled: true, maxRetriesPerTest: 2, budget: 20, maxFailedTests: 10, backoffMs: 1e3, skipKinds: [], skipDeterministic: true };
+
 // ../core/src/formats.ts
 var xml = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "@_", textNodeName: "#text", parseTagValue: false, parseAttributeValue: false, trimValues: true, processEntities: true, htmlEntities: true });
 var arr2 = (v) => v === void 0 || v === null ? [] : (Array.isArray(v) ? v : [v]).map((x) => typeof x === "object" && x !== null ? x : { "#text": x });
@@ -35670,6 +35673,70 @@ function parseReport(text2, source, format) {
   const f = format ?? detectFormat(text2, source ?? "") ?? "junit";
   const p = { ctrf: parseCtrf, "go-json": parseGoJson, trx: parseTrx, nunit: parseNunit, xunit: parseXunit, testng: parseTestng, cucumber: parseCucumber, robot: parseRobot, "mocha-json": parseMochaJson, junit: parseJUnitXml }[f];
   return { ...p(text2, source), format: f };
+}
+
+// ../core/src/config.ts
+var import_yaml2 = __toESM(require_dist(), 1);
+var DEFAULT_CONFIG = {
+  thresholds: { brokenMinRuns: 2, recoveryRuns: 5, minRunsForScore: 5, credibleLevel: 0.9, simhashThreshold: 6 },
+  evidence: { quarantineMinFlipCommits: 2, quarantineMinRateLower: 0, recoveryVerifiedRuns: 10 },
+  retries: { ...DEFAULT_RETRY_POLICY, enabled: false },
+  quarantine: { file: ".flakeprint/quarantine.yml", mode: "auto", days: 14 },
+  notifications: { events: ["new-flake", "newly-broken", "escalation", "quarantine-expiry"], minSeverity: "info", maxPerRun: 5 },
+  privacy: { redactPatterns: [], storeMessages: true, maxMessageChars: 2e3 },
+  logs: { uploadFullLogs: "never" },
+  cost: { perMinuteUsd: 8e-3 }
+};
+function merge(base, over, path6, errors) {
+  if (over === void 0 || over === null) return base;
+  if (typeof base !== "object" || base === null || Array.isArray(base)) {
+    if (Array.isArray(base)) {
+      if (!Array.isArray(over)) errors.push(`${path6} must be a list`);
+      return Array.isArray(over) ? over.map(String) : base;
+    }
+    if (typeof over !== typeof base) {
+      errors.push(`${path6} must be a ${typeof base}`);
+      return base;
+    }
+    return over;
+  }
+  if (typeof over !== "object") {
+    errors.push(`${path6} must be a mapping`);
+    return base;
+  }
+  const out = { ...base };
+  for (const [k, v] of Object.entries(over)) {
+    if (!(k in out)) {
+      errors.push(`unknown setting ${path6 ? path6 + "." : ""}${k}`);
+      continue;
+    }
+    out[k] = merge(out[k], v, path6 ? `${path6}.${k}` : k, errors);
+  }
+  return out;
+}
+function parseConfig(text2) {
+  const errors = [];
+  if (!text2?.trim()) return { config: structuredClone(DEFAULT_CONFIG), errors };
+  let raw;
+  try {
+    raw = (0, import_yaml2.parse)(text2, { maxAliasCount: 10 });
+  } catch (e) {
+    return { config: structuredClone(DEFAULT_CONFIG), errors: [`invalid YAML: ${e.message}`] };
+  }
+  const config = merge(structuredClone(DEFAULT_CONFIG), raw, "", errors);
+  if (config.evidence.quarantineMinFlipCommits < 2) {
+    errors.push("evidence.quarantineMinFlipCommits cannot be below 2 (never quarantine on a single failure)");
+    config.evidence.quarantineMinFlipCommits = 2;
+  }
+  if (config.logs.uploadFullLogs !== "never") errors.push('logs.uploadFullLogs only supports "never"');
+  for (const p of config.privacy.redactPatterns) {
+    try {
+      new RegExp(p);
+    } catch {
+      errors.push(`privacy.redactPatterns: invalid regex ${p}`);
+    }
+  }
+  return { config, errors };
 }
 
 // src/context.ts
@@ -36647,7 +36714,10 @@ async function run() {
     }
   }
   if (!reportFiles.length) warn(`No test reports matched "${patterns.replace(/\n/g, ", ")}". The attempt is recorded with zero tests so missing results stay visible.`);
-  const results = buildResults(reports, { workspace: ctx.workspace });
+  const cfgText = await readFile4(join6(ctx.workspace, ".flakeprint.yml"), "utf8").catch(() => void 0);
+  const { config: fpConfig, errors: cfgErrors } = parseConfig(cfgText);
+  for (const e of cfgErrors) warn(`.flakeprint.yml: ${e}`);
+  const results = applyPrivacy(buildResults(reports, { workspace: ctx.workspace }), fpConfig);
   const jobUrl = await resolveJobUrl(ctx, token, (m) => info(m));
   const links = { ...runLinks(ctx), ...jobUrl ? { job: jobUrl } : {} };
   const attempt = {
@@ -36781,6 +36851,33 @@ async function run() {
   } else if (testOutcome === "failure" && failOnTestFailure) {
     setFailed(`The test step failed (test-outcome=failure). Flakeprint keeps that result; see the job summary for which failures are flaky.`);
   }
+}
+function applyPrivacy(results, cfg) {
+  const pats = cfg.privacy.redactPatterns.flatMap((p) => {
+    try {
+      return [new RegExp(p, "g")];
+    } catch {
+      return [];
+    }
+  });
+  const clean = (s) => {
+    if (s === void 0) return void 0;
+    let out = s;
+    for (const re of pats) out = out.replace(re, "[REDACTED]");
+    return out.slice(0, cfg.privacy.maxMessageChars);
+  };
+  return results.map((r) => {
+    if (!cfg.privacy.storeMessages) {
+      const { message: _m, details: _d, ...rest } = r;
+      return rest;
+    }
+    const out = { ...r };
+    const m = clean(r.message);
+    const d = clean(r.details);
+    if (m !== void 0) out.message = m;
+    if (d !== void 0) out.details = d;
+    return out;
+  });
 }
 function listInput(name) {
   return getInput(name).split(/[\n,]/).map((x) => x.trim()).filter(Boolean);

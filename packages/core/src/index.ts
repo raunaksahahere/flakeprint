@@ -37,3 +37,7 @@ export { DEFAULT_RETRY_POLICY, planRetries, rerunArgv, mergeRetries, toJUnitXml,
 export type { RetryPolicy, FailedCase, RetryPlan, Framework, RetryRound, RetryAccounting } from './retry.ts';
 export { parseReport, detectFormat, parseCtrf, parseGoJson, parseTrx, parseNunit, parseXunit, parseTestng, parseCucumber, parseRobot, parseMochaJson } from './formats.ts';
 export type { ReportFormat } from './formats.ts';
+export { DEFAULT_CONFIG, CONFIG_DOCS, parseConfig, renderConfigDocs } from './config.ts';
+export type { FlakeprintConfig } from './config.ts';
+export { detectCi, numericId } from './ci.ts';
+export type { CiProvider, CiContext } from './ci.ts';

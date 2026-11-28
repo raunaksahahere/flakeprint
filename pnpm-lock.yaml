@@ -238,6 +238,12 @@ importers:
         specifier: workspace:*
         version: link:../core
 
+  packages/cli:
+    dependencies:
+      '@flakeprint/core':
+        specifier: workspace:*
+        version: link:../core
+
   packages/core:
     dependencies:
       fast-xml-parser:
