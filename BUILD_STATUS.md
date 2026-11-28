@@ -135,4 +135,9 @@ Do this when hosting. Never paste secret values in chat.
     - Both shards are on `runs/2026/11/8ad06aa…/` in `flakeprint-data`.
   - Decoding those shards from GitHub gives: `demo flaky` = confirmed-flaky FAIL→PASS, `demo control` = broken FAIL→FAIL, `cart total` = healthy. Both have exact job links (`…/job/140904487822`, `…/job/140904626016`) resolved through `actions: read`.
 
-**Next unfinished checks:** cut release `v0.1.0` (below), then the owner does hosting and GitHub App registration (see "Owner setup").
+**Release:** tag `v0.1.0` was pushed. Release workflow run [46120931466](https://github.com/raunaksahahere/flakeprint/actions/runs/46120931466) passed: full check, bundle and version verified. It published [Flakeprint v0.1.0](https://github.com/raunaksahahere/flakeprint/releases/tag/v0.1.0) (not a prerelease, so it can be listed on Marketplace) and moved `v0` → v0.1.0. Consumers use `raunaksahahere/flakeprint@v0`.
+
+**Next unfinished checks (owner):**
+1. Hosting: register the GitHub App and deploy `apps/web` to Vercel (see "Owner setup"). Then sign in for real and open the demo run page for run 46120747799.
+2. When ready, list on Marketplace by following RELEASING.md.
+3. Optional: set the repo description and topics on GitHub (e.g. `github-actions`, `flaky-tests`, `testing`, `ci`).
