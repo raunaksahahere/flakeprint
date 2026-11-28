@@ -1,0 +1,33 @@
+{
+  "name": "flakeprint-monorepo",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Zero-infrastructure flaky-test detection for GitHub Actions \u2014 history stored in your repo",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "pnpm@12.23.0",
+  "scripts": {
+    "build": "pnpm -r run build",
+    "typecheck": "pnpm -r run typecheck",
+    "test": "pnpm -r run test",
+    "test:e2e": "pnpm --filter @flakeprint/action run test:e2e",
+    "test:acceptance": "pnpm --filter @flakeprint/web run test:acceptance",
+    "check": "pnpm typecheck && pnpm test && pnpm build && pnpm test:e2e && pnpm test:acceptance",
+    "check:dist": "pnpm --filter @flakeprint/action run build && git diff --exit-code -- packages/action/dist"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "esbuild": "0.28.2",
+    "fast-check": "4.11.0",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/raunaksahahere/flakeprint.git"
+  },
+  "homepage": "https://github.com/raunaksahahere/flakeprint#readme"
+}
