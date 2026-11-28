@@ -314,6 +314,15 @@ export function App() {
               aria-label="Search"
             />
           </div>
+
+          <button
+            type="button"
+            className="new-space-btn"
+            style={{ width: 'auto', padding: '9px 18px' }}
+            onClick={() => setView('quickstart')}
+          >
+            + Add Workflow
+          </button>
         </div>
 
         {view === 'home' && (
@@ -456,14 +465,14 @@ export function App() {
                 <div className="card-foot-pill tabular">Intra-run retry</div>
               </button>
 
-              <button
-                type="button"
-                className="metric-card dashed"
-                onClick={() => setView('quickstart')}
-              >
-                <span style={{ fontSize: '20px', lineHeight: 1 }}>+</span>
-                <span style={{ fontSize: '13px', fontWeight: 600 }}>Add Workflow</span>
-              </button>
+              <div className="metric-card" style={{ cursor: 'default' }}>
+                <div className="card-kicker">Retry overhead · Current commit</div>
+                <div className="card-main-row">
+                  <div className="card-name">CI time wasted</div>
+                  <div className="card-big-num tabular">3m 40s</div>
+                </div>
+                <div className="card-foot-pill tabular">Across 2 shards</div>
+              </div>
             </div>
 
             <h2 className="block-title">
@@ -697,106 +706,195 @@ export function App() {
         )}
       </main>
 
-      {/* Right Statistics & Activity Rail */}
+      {/* Right Sidebar: Scoped by Route (Home vs Project Overview) */}
       <aside className="right-rail">
-        <div className="stat-card lime" tabIndex={0}>
-          <div className="stat-card-top">
-            <div className="stat-left">
-              <svg width="46" height="30" viewBox="0 0 46 30" fill="none" aria-hidden="true">
-                <path
-                  d="M2 22L9 8L17 20L25 10L33 24L43 6"
-                  stroke="#161a1d"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
+        {view === 'home' ? (
+          <>
+            <h2 className="global-header">Global Activities</h2>
+
+            <div className="kpi-black">
               <div>
-                <div className="stat-label">Healthy rate</div>
-                <div className="stat-sub tabular">89% (42/47)</div>
+                <div className="kpi-label">Total Projects</div>
+                <div className="kpi-num tabular">{PROJECTS.length}</div>
+                <div className="kpi-sub">{PROJECTS.length} active repositories</div>
               </div>
-            </div>
-            <span className="stat-delta tabular">+3%</span>
-          </div>
-          <div className="stat-expand">
-            <div className="stat-big-value tabular">89.4%</div>
-            <div className="stat-detail-note">42 healthy tests · 5 flagged on commit</div>
-          </div>
-        </div>
-
-        <div className="stat-card pink" tabIndex={0}>
-          <div className="stat-card-top">
-            <div className="stat-left">
-              <svg width="46" height="46" viewBox="0 0 46 46" fill="none" aria-hidden="true">
-                <circle cx="23" cy="23" r="17" stroke="rgba(255,255,255,0.16)" strokeWidth="6" strokeDasharray="3 3" />
-                <circle cx="23" cy="23" r="17" stroke="#ffffff" strokeWidth="6" strokeDasharray="44 64" strokeLinecap="butt" />
-              </svg>
-              <div>
-                <div className="stat-label">Recovery streak</div>
-                <div className="stat-sub tabular">40% (2/5 runs)</div>
-              </div>
-            </div>
-            <span className="stat-delta tabular">+7%</span>
-          </div>
-          <div className="stat-expand">
-            <div className="stat-big-value tabular">2 / 5 runs</div>
-            <div className="stat-detail-note">3 more consecutive passes needed for healthy</div>
-          </div>
-        </div>
-
-        <div className="activity-box">
-          <div className="activity-head">
-            <span style={{ fontSize: '16px', fontWeight: 600 }}>Attempt activity</span>
-            <span style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>Sample runs</span>
-          </div>
-
-          <div className="days-row">
-            {ATTEMPT_DAYS.map((d, idx) => (
-              <button
-                key={d.num}
-                type="button"
-                className={`day-btn${activeDayIdx === idx ? ' active' : ''}`}
-                onClick={() => setActiveDayIdx(idx)}
+              <span
+                style={{
+                  fontSize: '11px',
+                  fontWeight: 700,
+                  padding: '4px 10px',
+                  borderRadius: '999px',
+                  background: 'rgba(255,255,255,0.14)',
+                }}
               >
-                <div className="day-k">{d.label}</div>
-                <div className="day-v tabular">{d.num}</div>
-              </button>
-            ))}
-          </div>
-
-          <div className="bars-stage">
-            <div className="bars-cols">
-              {ATTEMPT_DAYS.map((d, idx) => (
-                <div key={d.num} className="bar-col">
-                  <div
-                    className={`bar-seg${d.c1 === 'striped' ? ' bar-striped' : ''}`}
-                    style={{
-                      height: `${d.h1}px`,
-                      background: d.c1 === 'striped' ? undefined : d.c1,
-                      opacity: activeDayIdx === idx ? 1 : 0.72,
-                    }}
-                  />
-                  <div
-                    className="bar-seg"
-                    style={{
-                      height: `${d.h2}px`,
-                      background: d.c2,
-                      opacity: activeDayIdx === idx ? 1 : 0.72,
-                    }}
-                  />
-                </div>
-              ))}
+                Active
+              </span>
             </div>
-            <div className="chart-tooltip">{ATTEMPT_DAYS[activeDayIdx].tip}</div>
-          </div>
-        </div>
 
-        <div style={{ marginTop: 'auto', paddingTop: '8px' }}>
-          <div style={{ fontSize: '13px', fontWeight: 600 }}>Attempts compared:</div>
-          <div className="tabular" style={{ fontSize: '13px', color: 'var(--ink-muted)' }}>
-            {activeProject.shards} shards on {activeProject.branch}
-          </div>
-        </div>
+            <div className="kpi-lime">
+              <div>
+                <div className="kpi-label">Global Health</div>
+                <div className="kpi-num tabular">90.3%</div>
+                <div className="kpi-sub">Across 37 tracked shards</div>
+              </div>
+              <span
+                style={{
+                  fontSize: '11px',
+                  fontWeight: 700,
+                  padding: '4px 10px',
+                  borderRadius: '999px',
+                  background: 'rgba(20,20,20,0.1)',
+                }}
+              >
+                +2.4%
+              </span>
+            </div>
+
+            <div className="feed-card">
+              <div className="feed-title">Recent Failures</div>
+              <div className="feed-row">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                  <span className="rose-badge">Flaky</span>
+                  <span className="feed-name">checkout.test.ts · flakeprint</span>
+                </div>
+                <span className="feed-time">5m ago</span>
+              </div>
+              <div className="feed-row">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                  <span className="rose-badge">Broken</span>
+                  <span className="feed-name">auth.test.ts · flakeprint-demo</span>
+                </div>
+                <span className="feed-time">18m ago</span>
+              </div>
+              <div className="feed-row">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                  <span className="rose-badge">New</span>
+                  <span className="feed-name">rateLimit.spec · api-gateway</span>
+                </div>
+                <span className="feed-time">1h ago</span>
+              </div>
+            </div>
+
+            <div className="feed-card">
+              <div className="feed-title">Active Contributors</div>
+              <div className="contrib-row">
+                <div className="contrib-avatar">RS</div>
+                <div>
+                  <div style={{ fontSize: '12.5px', fontWeight: 600 }}>@raunaksahahere</div>
+                  <div style={{ fontSize: '11px', color: 'var(--ink-muted)' }}>Maintainer · 4 projects</div>
+                </div>
+              </div>
+              <div className="contrib-row">
+                <div className="contrib-avatar">FP</div>
+                <div>
+                  <div style={{ fontSize: '12.5px', fontWeight: 600 }}>@flakeprint-bot</div>
+                  <div style={{ fontSize: '11px', color: 'var(--ink-muted)' }}>Shard writer · flakeprint-data</div>
+                </div>
+              </div>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="stat-card lime" tabIndex={0}>
+              <div className="stat-card-top">
+                <div className="stat-left">
+                  <svg width="46" height="30" viewBox="0 0 46 30" fill="none" aria-hidden="true">
+                    <path
+                      d="M2 22L9 8L17 20L25 10L33 24L43 6"
+                      stroke="#161a1d"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                  <div>
+                    <div className="stat-label">Healthy rate</div>
+                    <div className="stat-sub tabular">89% (42/47)</div>
+                  </div>
+                </div>
+                <span className="stat-delta tabular">+3%</span>
+              </div>
+              <div className="stat-expand">
+                <div className="stat-big-value tabular">89.4%</div>
+                <div className="stat-detail-note">42 healthy tests · 5 flagged on commit</div>
+              </div>
+            </div>
+
+            <div className="stat-card pink" tabIndex={0}>
+              <div className="stat-card-top">
+                <div className="stat-left">
+                  <svg width="46" height="46" viewBox="0 0 46 46" fill="none" aria-hidden="true">
+                    <circle cx="23" cy="23" r="17" stroke="rgba(255,255,255,0.16)" strokeWidth="6" strokeDasharray="3 3" />
+                    <circle cx="23" cy="23" r="17" stroke="#ffffff" strokeWidth="6" strokeDasharray="44 64" strokeLinecap="butt" />
+                  </svg>
+                  <div>
+                    <div className="stat-label">Recovery streak</div>
+                    <div className="stat-sub tabular">40% (2/5 runs)</div>
+                  </div>
+                </div>
+                <span className="stat-delta tabular">+7%</span>
+              </div>
+              <div className="stat-expand">
+                <div className="stat-big-value tabular">2 / 5 runs</div>
+                <div className="stat-detail-note">3 more consecutive passes needed for healthy</div>
+              </div>
+            </div>
+
+            <div className="activity-box">
+              <div className="activity-head">
+                <span style={{ fontSize: '16px', fontWeight: 600 }}>Attempt activity</span>
+                <span style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>Sample runs</span>
+              </div>
+
+              <div className="days-row">
+                {ATTEMPT_DAYS.map((d, idx) => (
+                  <button
+                    key={d.num}
+                    type="button"
+                    className={`day-btn${activeDayIdx === idx ? ' active' : ''}`}
+                    onClick={() => setActiveDayIdx(idx)}
+                  >
+                    <div className="day-k">{d.label}</div>
+                    <div className="day-v tabular">{d.num}</div>
+                  </button>
+                ))}
+              </div>
+
+              <div className="bars-stage">
+                <div className="bars-cols">
+                  {ATTEMPT_DAYS.map((d, idx) => (
+                    <div key={d.num} className="bar-col">
+                      <div
+                        className={`bar-seg${d.c1 === 'striped' ? ' bar-striped' : ''}`}
+                        style={{
+                          height: `${d.h1}px`,
+                          background: d.c1 === 'striped' ? undefined : d.c1,
+                          opacity: activeDayIdx === idx ? 1 : 0.72,
+                        }}
+                      />
+                      <div
+                        className="bar-seg"
+                        style={{
+                          height: `${d.h2}px`,
+                          background: d.c2,
+                          opacity: activeDayIdx === idx ? 1 : 0.72,
+                        }}
+                      />
+                    </div>
+                  ))}
+                </div>
+                <div className="chart-tooltip">{ATTEMPT_DAYS[activeDayIdx].tip}</div>
+              </div>
+            </div>
+
+            <div style={{ marginTop: 'auto', paddingTop: '8px' }}>
+              <div style={{ fontSize: '13px', fontWeight: 600 }}>Attempts compared:</div>
+              <div className="tabular" style={{ fontSize: '13px', color: 'var(--ink-muted)' }}>
+                {activeProject.shards} shards on {activeProject.branch}
+              </div>
+            </div>
+          </>
+        )}
       </aside>
     </div>
   );
