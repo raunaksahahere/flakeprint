@@ -216,7 +216,7 @@ describe('bundled action, deterministic demo', () => {
     const ws = tmp('fp-ws-');
     const r = runAction({ ws, remote: remote.url, attempt: 1, inputs: { 'test-outcome': 'failure' } });
     expect(r.code).toBe(1);
-    expect(r.stdout).toContain('No JUnit XML reports matched');
+    expect(r.stdout).toContain('No test reports matched');
     expect(r.outputs['tests']).toBe('0');
     expect(remoteFiles(remote.path)).toHaveLength(1);
   });

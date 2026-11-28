@@ -1,0 +1,3 @@
+{"stats":{"tests":2,"passes":1,"failures":1},"tests":[
+ {"title":"adds","fullTitle":"math adds","file":"/w/test/math.js","duration":3,"err":{}},
+ {"title":"divides","fullTitle":"math divides","file":"/w/test/math.js","duration":4,"err":{"message":"expected 1 to equal 2","stack":"AssertionError: expected 1 to equal 2\n at Context.<anonymous> (test/math.js:9:5)"}}]}

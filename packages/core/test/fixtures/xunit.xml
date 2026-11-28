@@ -1,0 +1,5 @@
+<assemblies><assembly name="Shop.Tests.dll"><collection name="c">
+  <test name="Shop.Tests.MathTests.Adds" type="Shop.Tests.MathTests" method="Adds" time="0.01" result="Pass"/>
+  <test name="Shop.Tests.MathTests.Divides" type="Shop.Tests.MathTests" method="Divides" time="0.3" result="Fail"><failure><message>Assert.Equal() Failure</message><stack-trace>at MathTests.Divides()</stack-trace></failure></test>
+  <test name="Shop.Tests.MathTests.Skip" type="Shop.Tests.MathTests" method="Skip" time="0" result="Skip"><reason>later</reason></test>
+</collection></assembly></assemblies>

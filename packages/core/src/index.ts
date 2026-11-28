@@ -33,3 +33,7 @@ export { QUARANTINE_FILE, DEFAULT_QUARANTINE, parseQuarantine, modeForBranch, en
 export type { QuarantineMode, QuarantineEntry, QuarantineConfig, QuarantineEvaluation, EntryStatus } from './quarantine.ts';
 export { parseTargets, eventsFromReport, applyPolicy, payload, send as sendNotifications, badgeJson, renderDigest, issueBody, DEFAULT_NOTIFY_POLICY } from './notify.ts';
 export type { NotifyEvent, Channel, Notification, NotifyTarget, NotifyPolicy, DigestInput } from './notify.ts';
+export { DEFAULT_RETRY_POLICY, planRetries, rerunArgv, mergeRetries, toJUnitXml, retryAccounting, caseKey } from './retry.ts';
+export type { RetryPolicy, FailedCase, RetryPlan, Framework, RetryRound, RetryAccounting } from './retry.ts';
+export { parseReport, detectFormat, parseCtrf, parseGoJson, parseTrx, parseNunit, parseXunit, parseTestng, parseCucumber, parseRobot, parseMochaJson } from './formats.ts';
+export type { ReportFormat } from './formats.ts';

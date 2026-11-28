@@ -6,10 +6,13 @@ branding:
   color: orange
 inputs:
   results:
-    description: Glob(s) of JUnit XML reports, one per line.
+    description: "Glob(s) of test reports, one per line. JUnit XML, CTRF JSON, go test -json, TRX, NUnit, xUnit.net, TestNG, Cucumber JSON, Robot Framework output.xml and Mocha JSON are detected automatically."
     default: |
       **/junit*.xml
       **/TEST-*.xml
+  format:
+    description: "auto (default) or force one of junit, ctrf, go-json, trx, nunit, xunit, testng, cucumber, robot, mocha-json."
+    default: auto
   mode:
     description: "record | analyze | both | compact | quarantine-propose | digest. `digest` (weekly) posts a digest issue, closes issues of verifiably recovered tests, labels overdue ones and updates `badge.json`. `compact` rolls finished months into snapshots and applies retention/deletion. `quarantine-propose` opens a PR adding repeat-flaky tests to the quarantine file."
     default: both

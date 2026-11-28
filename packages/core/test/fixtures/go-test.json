@@ -1,0 +1,7 @@
+{"Action":"run","Package":"example.com/shop","Test":"TestCart"}
+{"Action":"output","Package":"example.com/shop","Test":"TestCart","Output":"=== RUN   TestCart\n"}
+{"Action":"pass","Package":"example.com/shop","Test":"TestCart","Elapsed":0.01}
+{"Action":"run","Package":"example.com/shop","Test":"TestPay/visa"}
+{"Action":"output","Package":"example.com/shop","Test":"TestPay/visa","Output":"    pay_test.go:31: timeout waiting for webhook\n"}
+{"Action":"fail","Package":"example.com/shop","Test":"TestPay/visa","Elapsed":2.5}
+{"Action":"run","Package":"example.com/shop","Test":"TestCrash"}

@@ -1975,15 +1975,15 @@ var require_request = __commonJS({
         }
       }
       if (Array.isArray(val)) {
-        const arr2 = [];
+        const arr3 = [];
         for (let i = 0; i < val.length; i++) {
           if (typeof val[i] === "string") {
             if (!isValidHeaderValue(val[i])) {
               throw new InvalidArgumentError(`invalid ${key} header`);
             }
-            arr2.push(val[i]);
+            arr3.push(val[i]);
           } else if (val[i] === null) {
-            arr2.push("");
+            arr3.push("");
           } else if (typeof val[i] === "object") {
             throw new InvalidArgumentError(`invalid ${key} header`);
           } else {
@@ -1991,10 +1991,10 @@ var require_request = __commonJS({
             if (!isValidHeaderValue(str)) {
               throw new InvalidArgumentError(`invalid ${key} header`);
             }
-            arr2.push(str);
+            arr3.push(str);
           }
         }
-        val = arr2;
+        val = arr3;
       } else if (typeof val === "string") {
         if (!isValidHeaderValue(val)) {
           throw new InvalidArgumentError(`invalid ${key} header`);
@@ -5806,35 +5806,35 @@ var require_client_h1 = __commonJS({
       return await WebAssembly.instantiate(mod, {
         env: {
           /* eslint-disable camelcase */
-          wasm_on_url: (p, at, len) => {
+          wasm_on_url: (p, at2, len) => {
             return 0;
           },
-          wasm_on_status: (p, at, len) => {
+          wasm_on_status: (p, at2, len) => {
             assert4(currentParser.ptr === p);
-            const start = at - currentBufferPtr + currentBufferRef.byteOffset;
+            const start = at2 - currentBufferPtr + currentBufferRef.byteOffset;
             return currentParser.onStatus(new FastBuffer(currentBufferRef.buffer, start, len)) || 0;
           },
           wasm_on_message_begin: (p) => {
             assert4(currentParser.ptr === p);
             return currentParser.onMessageBegin() || 0;
           },
-          wasm_on_header_field: (p, at, len) => {
+          wasm_on_header_field: (p, at2, len) => {
             assert4(currentParser.ptr === p);
-            const start = at - currentBufferPtr + currentBufferRef.byteOffset;
+            const start = at2 - currentBufferPtr + currentBufferRef.byteOffset;
             return currentParser.onHeaderField(new FastBuffer(currentBufferRef.buffer, start, len)) || 0;
           },
-          wasm_on_header_value: (p, at, len) => {
+          wasm_on_header_value: (p, at2, len) => {
             assert4(currentParser.ptr === p);
-            const start = at - currentBufferPtr + currentBufferRef.byteOffset;
+            const start = at2 - currentBufferPtr + currentBufferRef.byteOffset;
             return currentParser.onHeaderValue(new FastBuffer(currentBufferRef.buffer, start, len)) || 0;
           },
           wasm_on_headers_complete: (p, statusCode, upgrade, shouldKeepAlive) => {
             assert4(currentParser.ptr === p);
             return currentParser.onHeadersComplete(statusCode, Boolean(upgrade), Boolean(shouldKeepAlive)) || 0;
           },
-          wasm_on_body: (p, at, len) => {
+          wasm_on_body: (p, at2, len) => {
             assert4(currentParser.ptr === p);
-            const start = at - currentBufferPtr + currentBufferRef.byteOffset;
+            const start = at2 - currentBufferPtr + currentBufferRef.byteOffset;
             return currentParser.onBody(new FastBuffer(currentBufferRef.buffer, start, len)) || 0;
           },
           wasm_on_message_complete: (p) => {
@@ -18290,9 +18290,9 @@ var require_util8 = __commonJS({
       }
       return true;
     }
-    function delay(ms) {
+    function delay(ms2) {
       return new Promise((resolve) => {
-        setTimeout(resolve, ms).unref();
+        setTimeout(resolve, ms2).unref();
       });
     }
     module.exports = {
@@ -27288,9 +27288,9 @@ function maskUnmatchedOpens(masked, budget) {
   let out = "";
   let last = 0;
   for (let i = 0; i < open2.length; i++) {
-    const at = open2[i];
-    out += masked.slice(last, at) + "\0";
-    last = at + 1;
+    const at2 = open2[i];
+    out += masked.slice(last, at2) + "\0";
+    last = at2 + 1;
   }
   return out + masked.slice(last);
 }
@@ -33680,11 +33680,11 @@ function stripAttributePrefix(attrs, prefix) {
 function prettify(node, options, matcher, readonlyMatcher) {
   return compress(node, options, matcher, readonlyMatcher);
 }
-function compress(arr2, options, matcher, readonlyMatcher) {
+function compress(arr3, options, matcher, readonlyMatcher) {
   let text2;
   const compressedObj = {};
-  for (let i = 0; i < arr2.length; i++) {
-    const tagObj = arr2[i];
+  for (let i = 0; i < arr3.length; i++) {
+    const tagObj = arr3[i];
     const property = propName(tagObj);
     if (property !== void 0 && property !== options.textNodeName) {
       const rawAttrs = stripAttributePrefix(
@@ -33887,15 +33887,15 @@ function seconds(v) {
   const n = Number.parseFloat(v.replace(/,/g, ""));
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 1e3) : 0;
 }
-function parseCase(tc, suitePath, suiteHostname, suiteFile, warnings) {
-  const name = attr(tc, "name")?.trim();
+function parseCase(tc2, suitePath, suiteHostname, suiteFile, warnings) {
+  const name = attr(tc2, "name")?.trim();
   if (!name) {
     warnings.push(`testcase without a name in suite "${suitePath.join(" > ")}" was ignored`);
     return void 0;
   }
-  const failures = arr(tc, "failure");
-  const errors = arr(tc, "error");
-  const skipped = arr(tc, "skipped");
+  const failures = arr(tc2, "failure");
+  const errors = arr(tc2, "error");
+  const skipped = arr(tc2, "skipped");
   let outcome = "passed";
   let el;
   if (failures.length) {
@@ -33910,7 +33910,7 @@ function parseCase(tc, suitePath, suiteHostname, suiteFile, warnings) {
   }
   const reruns = [];
   const pushReruns = (tag, kind, o) => {
-    for (const r of arr(tc, tag)) {
+    for (const r of arr(tc2, tag)) {
       const rr = { kind, outcome: o };
       const m = attr(r, "message");
       const t = attr(r, "type");
@@ -33926,7 +33926,7 @@ function parseCase(tc, suitePath, suiteHostname, suiteFile, warnings) {
   pushReruns("rerunFailure", "rerun", "failed");
   pushReruns("rerunError", "rerun", "error");
   const properties = {};
-  const propsNode = tc["properties"];
+  const propsNode = tc2["properties"];
   if (propsNode && typeof propsNode === "object") {
     for (const p of arr(propsNode, "property")) {
       const k = attr(p, "name");
@@ -33935,17 +33935,17 @@ function parseCase(tc, suitePath, suiteHostname, suiteFile, warnings) {
   }
   const out = {
     suitePath,
-    classname: (attr(tc, "classname") ?? attr(tc, "class") ?? "").trim(),
+    classname: (attr(tc2, "classname") ?? attr(tc2, "class") ?? "").trim(),
     name,
-    durationMs: seconds(attr(tc, "time")),
+    durationMs: seconds(attr(tc2, "time")),
     outcome,
     reruns,
     properties
   };
   if (suiteHostname) out.suiteHostname = suiteHostname;
-  const file = attr(tc, "file") ?? attr(tc, "filepath") ?? suiteFile;
+  const file = attr(tc2, "file") ?? attr(tc2, "filepath") ?? suiteFile;
   if (file) out.file = file;
-  const line = attr(tc, "line");
+  const line = attr(tc2, "line");
   if (line && /^\d+$/.test(line)) out.line = Number(line);
   if (el && outcome !== "passed") {
     const m = attr(el, "message");
@@ -33963,18 +33963,18 @@ function walkSuite(suite, parents, cases, warnings) {
   const path6 = name ? [...parents, name] : parents;
   const hostname = attr(suite, "hostname");
   const file = attr(suite, "file") ?? attr(suite, "filepath");
-  for (const tc of arr(suite, "testcase")) {
-    const c = parseCase(tc, path6, hostname, file, warnings);
+  for (const tc2 of arr(suite, "testcase")) {
+    const c = parseCase(tc2, path6, hostname, file, warnings);
     if (c) cases.push(c);
   }
   for (const child of arr(suite, "testsuite")) walkSuite(child, path6, cases, warnings);
 }
-function parseJUnitXml(xml, source) {
+function parseJUnitXml(xml2, source) {
   const warnings = [];
   const cases = [];
   let doc;
   try {
-    doc = parser.parse(xml, true);
+    doc = parser.parse(xml2, true);
   } catch (e) {
     throw new Error(`Invalid JUnit XML${source ? ` in ${source}` : ""}: ${e.message}`);
   }
@@ -33983,8 +33983,8 @@ function parseJUnitXml(xml, source) {
     const rootNode = Array.isArray(roots) ? roots[0] : roots;
     if (rootNode && typeof rootNode === "object") {
       for (const s of arr(rootNode, "testsuite")) walkSuite(s, [], cases, warnings);
-      for (const tc of arr(rootNode, "testcase")) {
-        const c = parseCase(tc, [], void 0, void 0, warnings);
+      for (const tc2 of arr(rootNode, "testcase")) {
+        const c = parseCase(tc2, [], void 0, void 0, warnings);
         if (c) cases.push(c);
       }
     }
@@ -34790,8 +34790,8 @@ function detectChangePoint(seq, minSegment, minLlr) {
   if (!best || best.llr < minLlr) return void 0;
   const before = prefix[best.i] / best.i;
   const after = (total - prefix[best.i]) / (n - best.i);
-  const at = seq[best.i];
-  return { kind: after > before ? "became-flaky" : "recovered", at: { runId: at.runId, runAttempt: at.runAttempt, sha: at.sha, recordedAt: at.recordedAt }, rateBefore: before, rateAfter: after, llr: best.llr };
+  const at2 = seq[best.i];
+  return { kind: after > before ? "became-flaky" : "recovered", at: { runId: at2.runId, runAttempt: at2.runAttempt, sha: at2.sha, recordedAt: at2.recordedAt }, rateBefore: before, rateAfter: after, llr: best.llr };
 }
 var pick = (e) => ({ runId: e.runId, runAttempt: e.runAttempt, sha: e.sha, recordedAt: e.recordedAt, links: e.links });
 function percentile(sorted, p) {
@@ -35468,6 +35468,210 @@ function issueBody(f, owners, dashboardUrl) {
   ].join("\n");
 }
 
+// ../core/src/formats.ts
+var xml = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "@_", textNodeName: "#text", parseTagValue: false, parseAttributeValue: false, trimValues: true, processEntities: true, htmlEntities: true });
+var arr2 = (v) => v === void 0 || v === null ? [] : (Array.isArray(v) ? v : [v]).map((x) => typeof x === "object" && x !== null ? x : { "#text": x });
+var at = (n, k) => n && n[`@_${k}`] !== void 0 ? String(n[`@_${k}`]) : void 0;
+var txt = (v) => {
+  if (v === void 0 || v === null) return void 0;
+  if (typeof v === "string") return v || void 0;
+  if (typeof v === "object") return txt(v["#text"]);
+  return String(v);
+};
+function tc(p) {
+  return { suitePath: [], classname: "", durationMs: 0, reruns: [], properties: {}, ...p };
+}
+var ms = (seconds2) => {
+  const n = Number(seconds2);
+  return Number.isFinite(n) && n >= 0 ? Math.round(n * 1e3) : 0;
+};
+function detectFormat(text2, path6 = "") {
+  const head = text2.slice(0, 4e3).trimStart();
+  if (head.startsWith("{") || head.startsWith("[")) {
+    if (/"results"\s*:\s*\{[\s\S]*"tests"\s*:/.test(head) || /"reportFormat"\s*:\s*"CTRF"/i.test(head)) return "ctrf";
+    if (/^\{"Time":|^\{"Action":/m.test(head) || /"Action"\s*:\s*"(run|pass|fail|output|skip|start)"/.test(head)) return "go-json";
+    if (/"elements"\s*:/.test(head) && /"keyword"\s*:/.test(head)) return "cucumber";
+    if (/"stats"\s*:/.test(head) && /"(passes|failures|tests)"\s*:/.test(head)) return "mocha-json";
+    return void 0;
+  }
+  if (/<TestRun[\s>]/.test(head) || path6.endsWith(".trx")) return "trx";
+  if (/<test-run[\s>]/.test(head) || /<test-results[\s>]/.test(head)) return "nunit";
+  if (/<assemblies[\s>]|<assembly[\s>]/.test(head)) return "xunit";
+  if (/<testng-results[\s>]/.test(head)) return "testng";
+  if (/<robot[\s>]/.test(head)) return "robot";
+  if (/<testsuites?[\s>/]/.test(head)) return "junit";
+  return void 0;
+}
+function parseCtrf(text2, source) {
+  const j = JSON.parse(text2);
+  const out = { cases: [], warnings: [], ...source ? { source } : {} };
+  for (const t of j.results?.tests ?? []) {
+    const status = String(t.status ?? "other");
+    const outcome = status === "passed" ? "passed" : status === "failed" ? "failed" : status === "skipped" || status === "pending" ? "skipped" : "error";
+    const suite = Array.isArray(t.suite) ? t.suite.join(" > ") : typeof t.suite === "string" ? t.suite : "";
+    const retries = Number(t.retries ?? 0);
+    const c = tc({ name: String(t.name ?? ""), outcome, classname: suite, durationMs: Math.round(Number(t.duration ?? 0)), ...t.filePath ? { file: String(t.filePath) } : {}, ...t.message ? { message: String(t.message) } : {}, ...t.trace ? { details: String(t.trace) } : {} });
+    if (t.flaky === true && outcome === "passed" && retries > 0) for (let i = 0; i < retries; i++) c.reruns.push({ kind: "flaky", outcome: "failed" });
+    if (!c.name) out.warnings.push("test without a name skipped");
+    else out.cases.push(c);
+  }
+  return out;
+}
+function parseGoJson(text2, source) {
+  const out = { cases: [], warnings: [], ...source ? { source } : {} };
+  const tests = /* @__PURE__ */ new Map();
+  for (const line of text2.split("\n")) {
+    if (!line.trim().startsWith("{")) continue;
+    let e;
+    try {
+      e = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (!e.Test || !e.Package) continue;
+    const k = `${e.Package}\0${e.Test}`;
+    const t = tests.get(k) ?? { pkg: e.Package, name: e.Test, output: [] };
+    if (e.Action === "output" && e.Output && t.output.length < 200) t.output.push(e.Output);
+    if (e.Action === "pass") t.outcome = "passed";
+    if (e.Action === "fail") t.outcome = "failed";
+    if (e.Action === "skip") t.outcome = "skipped";
+    if (e.Elapsed !== void 0) t.elapsed = e.Elapsed;
+    tests.set(k, t);
+  }
+  for (const t of tests.values()) {
+    if (!t.outcome) {
+      out.warnings.push(`${t.name}: no final result (test binary crashed or timed out)`);
+      t.outcome = "error";
+    }
+    const body = t.output.filter((l) => !/^(=== (RUN|PAUSE|CONT)|--- (PASS|FAIL|SKIP))/.test(l.trim())).join("");
+    const failLine = t.output.find((l) => /_test\.go:\d+:/.test(l))?.trim();
+    const file = /([\w./-]+_test\.go):(\d+)/.exec(failLine ?? "");
+    out.cases.push(tc({ name: t.name, classname: t.pkg, outcome: t.outcome, durationMs: ms(t.elapsed), ...file ? { file: file[1], line: Number(file[2]) } : {}, ...t.outcome !== "passed" && body ? { message: (failLine ?? body.split("\n")[0] ?? "").slice(0, 2e3), details: body.slice(0, 8e3) } : {} }));
+  }
+  return out;
+}
+function parseTrx(text2, source) {
+  const doc = xml.parse(text2);
+  const run2 = doc.TestRun;
+  const out = { cases: [], warnings: [], ...source ? { source } : {} };
+  const defs = /* @__PURE__ */ new Map();
+  for (const d of arr2(run2?.TestDefinitions?.UnitTest)) {
+    const m = arr2(d.TestMethod)[0];
+    defs.set(at(d, "id") ?? "", { ...at(m, "className") ? { className: at(m, "className") } : {}, ...at(d, "storage") ? { storage: at(d, "storage") } : {} });
+  }
+  for (const r of arr2(run2?.Results?.UnitTestResult)) {
+    const o = (at(r, "outcome") ?? "").toLowerCase();
+    const outcome = o === "passed" ? "passed" : o === "failed" ? "failed" : o === "notexecuted" || o === "inconclusive" ? "skipped" : "error";
+    const dur = /^(\d+):(\d+):(\d+(?:\.\d+)?)$/.exec(at(r, "duration") ?? "");
+    const info2 = arr2((arr2(r.Output)[0] ?? {}).ErrorInfo)[0];
+    const def = defs.get(at(r, "testId") ?? "");
+    out.cases.push(tc({ name: at(r, "testName") ?? "", classname: def?.className ?? "", outcome, durationMs: dur ? Math.round((Number(dur[1]) * 3600 + Number(dur[2]) * 60 + Number(dur[3])) * 1e3) : 0, ...txt(info2?.Message) ? { message: txt(info2.Message) } : {}, ...txt(info2?.StackTrace) ? { details: txt(info2.StackTrace) } : {} }));
+  }
+  return out;
+}
+function parseNunit(text2, source) {
+  const doc = xml.parse(text2);
+  const out = { cases: [], warnings: [], ...source ? { source } : {} };
+  const walk = (n, path6) => {
+    for (const s of arr2(n["test-suite"])) walk(s, [...path6, at(s, "name") ?? ""]);
+    for (const r of arr2(n.results?.["test-suite"])) walk(r, [...path6, at(r, "name") ?? ""]);
+    for (const c of [...arr2(n["test-case"]), ...arr2(n.results?.["test-case"])]) {
+      const result = (at(c, "result") ?? at(c, "success") ?? "").toLowerCase();
+      const executed = at(c, "executed");
+      const outcome = executed === "False" || result === "skipped" || result === "ignored" || result === "inconclusive" ? "skipped" : result === "passed" || result === "success" || result === "true" ? "passed" : result === "failed" || result === "failure" || result === "false" ? at(c, "label") === "Error" ? "error" : "failed" : "error";
+      const f = arr2(c.failure)[0];
+      const full = at(c, "fullname") ?? at(c, "name") ?? "";
+      const name = at(c, "name") ?? full;
+      out.cases.push(tc({ name: name.includes(".") && !at(c, "fullname") ? name.split(".").pop() : name, classname: at(c, "classname") ?? full.slice(0, Math.max(0, full.length - name.length - 1)), suitePath: path6, outcome, durationMs: ms(at(c, "duration") ?? at(c, "time")), ...txt(f?.message) ? { message: txt(f.message) } : {}, ...txt(f?.["stack-trace"]) ? { details: txt(f["stack-trace"]) } : {} }));
+    }
+  };
+  walk(doc["test-run"] ?? doc["test-results"], []);
+  return out;
+}
+function parseXunit(text2, source) {
+  const doc = xml.parse(text2);
+  const out = { cases: [], warnings: [], ...source ? { source } : {} };
+  const assemblies = arr2(doc.assemblies?.assembly ?? doc.assembly);
+  for (const a of assemblies)
+    for (const col of arr2(a.collection))
+      for (const t of arr2(col.test)) {
+        const r = at(t, "result");
+        const outcome = r === "Pass" ? "passed" : r === "Fail" ? "failed" : r === "Skip" ? "skipped" : "error";
+        const f = arr2(t.failure)[0];
+        const type = at(t, "type") ?? "";
+        const name = at(t, "method") ?? at(t, "name") ?? "";
+        out.cases.push(tc({ name: at(t, "name")?.startsWith(type + ".") ? at(t, "name").slice(type.length + 1) : name, classname: type, suitePath: [at(a, "name") ?? ""], outcome, durationMs: ms(at(t, "time")), ...txt(f?.message) ? { message: txt(f.message) } : {}, ...txt(f?.["stack-trace"]) ? { details: txt(f["stack-trace"]) } : {}, ...outcome === "skipped" && txt(t.reason) ? { message: txt(t.reason) } : {} }));
+      }
+  return out;
+}
+function parseTestng(text2, source) {
+  const doc = xml.parse(text2);
+  const out = { cases: [], warnings: [], ...source ? { source } : {} };
+  for (const s of arr2(doc["testng-results"]?.suite))
+    for (const t of arr2(s.test))
+      for (const cls of arr2(t.class))
+        for (const m of arr2(cls["test-method"])) {
+          if (at(m, "is-config") === "true") continue;
+          const st = at(m, "status");
+          const outcome = st === "PASS" ? "passed" : st === "FAIL" ? "failed" : st === "SKIP" ? "skipped" : "error";
+          const ex = arr2(m.exception)[0];
+          out.cases.push(tc({ name: at(m, "name") ?? "", classname: at(cls, "name") ?? "", suitePath: [at(s, "name") ?? "", at(t, "name") ?? ""], outcome, durationMs: Math.round(Number(at(m, "duration-ms") ?? 0)), ...txt(ex?.message) ? { message: txt(ex.message) } : ex ? { message: at(ex, "class") ?? "exception" } : {}, ...txt(ex?.["full-stacktrace"]) ? { details: txt(ex["full-stacktrace"]) } : {} }));
+        }
+  return out;
+}
+function parseCucumber(text2, source) {
+  const features = JSON.parse(text2);
+  const out = { cases: [], warnings: [], ...source ? { source } : {} };
+  for (const f of features)
+    for (const e of f.elements ?? []) {
+      if (e.type === "background") continue;
+      const steps = e.steps ?? [];
+      const failed = steps.find((s) => s.result?.status === "failed");
+      const allSkipped = steps.length > 0 && steps.every((s) => ["skipped", "pending", "undefined"].includes(s.result?.status ?? ""));
+      out.cases.push(tc({ name: e.name ?? "", classname: f.name ?? "", ...f.uri ? { file: f.uri } : {}, ...e.line ? { line: e.line } : {}, outcome: failed ? "failed" : allSkipped ? "skipped" : "passed", durationMs: Math.round(steps.reduce((t, s) => t + (s.result?.duration ?? 0), 0) / 1e6), ...failed?.result?.error_message ? { message: failed.result.error_message.split("\n")[0], details: failed.result.error_message } : {} }));
+    }
+  return out;
+}
+function parseRobot(text2, source) {
+  const doc = xml.parse(text2);
+  const out = { cases: [], warnings: [], ...source ? { source } : {} };
+  const robotTime = (s) => {
+    const m = /^(\d{4})(\d{2})(\d{2}) (\d{2}):(\d{2}):(\d{2})\.(\d{3})$/.exec(s ?? "");
+    return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6], +m[7]) : s ? Date.parse(s) : NaN;
+  };
+  const walk = (s, path6) => {
+    const here = [...path6, at(s, "name") ?? ""];
+    for (const t of arr2(s.test)) {
+      const st = arr2(t.status)[0];
+      const v = at(st, "status");
+      const start = robotTime(at(st, "starttime") ?? at(st, "start"));
+      const end = robotTime(at(st, "endtime"));
+      const elapsed = at(st, "elapsed");
+      const outcome = v === "PASS" ? "passed" : v === "FAIL" ? "failed" : v === "SKIP" || v === "NOT RUN" ? "skipped" : "error";
+      out.cases.push(tc({ name: at(t, "name") ?? "", classname: here.filter(Boolean).join("."), suitePath: here, ...at(s, "source") ? { file: at(s, "source") } : {}, outcome, durationMs: elapsed ? ms(elapsed) : Number.isFinite(end - start) ? end - start : 0, ...outcome !== "passed" && txt(st) ? { message: txt(st) } : {} }));
+    }
+    for (const c of arr2(s.suite)) walk(c, here);
+  };
+  for (const s of arr2(doc.robot?.suite)) walk(s, []);
+  return out;
+}
+function parseMochaJson(text2, source) {
+  const j = JSON.parse(text2);
+  const out = { cases: [], warnings: [], ...source ? { source } : {} };
+  for (const t of j.tests ?? []) {
+    const failed = t.err && Object.keys(t.err).length > 0;
+    const title = t.title ?? "";
+    const full = t.fullTitle ?? title;
+    out.cases.push(tc({ name: title, classname: full.endsWith(title) ? full.slice(0, full.length - title.length).trim() : "", ...t.file ? { file: t.file } : {}, outcome: t.pending || t.state === "pending" ? "skipped" : failed ? "failed" : "passed", durationMs: Math.round(t.duration ?? 0), ...failed && t.err?.message ? { message: t.err.message } : {}, ...failed && t.err?.stack ? { details: t.err.stack } : {} }));
+  }
+  return out;
+}
+function parseReport(text2, source, format) {
+  const f = format ?? detectFormat(text2, source ?? "") ?? "junit";
+  const p = { ctrf: parseCtrf, "go-json": parseGoJson, trx: parseTrx, nunit: parseNunit, xunit: parseXunit, testng: parseTestng, cucumber: parseCucumber, robot: parseRobot, "mocha-json": parseMochaJson, junit: parseJUnitXml }[f];
+  return { ...p(text2, source), format: f };
+}
+
 // src/context.ts
 import { readFileSync } from "node:fs";
 function env(name, fallback) {
@@ -35790,7 +35994,7 @@ var HistoryStore = class {
    * other jobs wrote meanwhile are never lost.
    */
   async compact(o) {
-    const sleep = this.opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+    const sleep = this.opts.sleep ?? ((ms2) => new Promise((r) => setTimeout(r, ms2)));
     const max = o.maxAttempts ?? 6;
     let last = "";
     for (let attempt = 1; attempt <= max; attempt++) {
@@ -35882,7 +36086,7 @@ var HistoryStore = class {
    */
   async writeFiles(files, message, maxAttempts = 6) {
     for (const f of files) if (!EXTRA_PATH.test(f.path)) throw new Error(`refusing to write unexpected path: ${f.path}`);
-    const sleep = this.opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+    const sleep = this.opts.sleep ?? ((ms2) => new Promise((r) => setTimeout(r, ms2)));
     let last = "";
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       if (attempt > 1) {
@@ -35923,7 +36127,7 @@ var HistoryStore = class {
    */
   async writeShard(path6, content, message, maxAttempts = 6, baseDelayMs = 400) {
     if (!parseShardPath(path6)) throw new Error(`refusing to write non-shard path: ${path6}`);
-    const sleep = this.opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+    const sleep = this.opts.sleep ?? ((ms2) => new Promise((r) => setTimeout(r, ms2)));
     let lastErr = "";
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       if (attempt > 1) {
@@ -36063,7 +36267,7 @@ var Api = class {
   o;
   async request(method, path6, body) {
     const f = this.o.fetchImpl ?? fetch;
-    const sleep = this.o.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+    const sleep = this.o.sleep ?? ((ms2) => new Promise((r) => setTimeout(r, ms2)));
     const max = this.o.maxRetries ?? 3;
     for (let attempt = 0; ; attempt++) {
       const res = await f(`${this.o.apiUrl}${path6}`, {
@@ -36432,7 +36636,9 @@ async function run() {
         warn(`${rel} skipped: larger than ${MAX_REPORT_BYTES / 1024 / 1024} MB`);
         continue;
       }
-      const parsed = parseJUnitXml(buf.toString("utf8"), rel);
+      const fmt = getInput("format").trim();
+      const parsed = parseReport(buf.toString("utf8"), rel, fmt && fmt !== "auto" ? fmt : void 0);
+      if (parsed.format !== "junit") info(`${rel}: ${parsed.format} format`);
       for (const w of parsed.warnings) warn(`${rel}: ${w}`);
       reports.push(parsed);
       reportFiles.push(rel);
@@ -36440,7 +36646,7 @@ async function run() {
       warn(`${rel} skipped: ${e.message}`);
     }
   }
-  if (!reportFiles.length) warn(`No JUnit XML reports matched "${patterns.replace(/\n/g, ", ")}". The attempt is recorded with zero tests so missing results stay visible.`);
+  if (!reportFiles.length) warn(`No test reports matched "${patterns.replace(/\n/g, ", ")}". The attempt is recorded with zero tests so missing results stay visible.`);
   const results = buildResults(reports, { workspace: ctx.workspace });
   const jobUrl = await resolveJobUrl(ctx, token, (m) => info(m));
   const links = { ...runLinks(ctx), ...jobUrl ? { job: jobUrl } : {} };

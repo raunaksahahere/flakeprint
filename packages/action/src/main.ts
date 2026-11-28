@@ -20,11 +20,11 @@ import {
   countResults,
   encodeShard,
   jobKey,
-  parseJUnitXml,
+  parseReport,
   settingsKey,
   shardPath,
 } from '@flakeprint/core';
-import type { AnalysisReport, AttemptRecord, AttemptShard, Notification, NotifyEvent, NotifyPolicy, ParsedReport, QuarantineEvaluation, QuarantineMode, StatusPolicy } from '@flakeprint/core';
+import type { ReportFormat, AnalysisReport, AttemptRecord, AttemptShard, Notification, NotifyEvent, NotifyPolicy, ParsedReport, QuarantineEvaluation, QuarantineMode, StatusPolicy } from '@flakeprint/core';
 import { buildSettings, parseTestOutcome, readContext, readEnv, resolveJobUrl, runLinks } from './context.ts';
 import { createHash } from 'node:crypto';
 import { HistoryStore, ReadOnlyError } from './history.ts';
@@ -97,7 +97,9 @@ export async function run(): Promise<void> {
         warn(`${rel} skipped: larger than ${MAX_REPORT_BYTES / 1024 / 1024} MB`);
         continue;
       }
-      const parsed = parseJUnitXml(buf.toString('utf8'), rel);
+      const fmt = core.getInput('format').trim();
+      const parsed = parseReport(buf.toString('utf8'), rel, fmt && fmt !== 'auto' ? (fmt as ReportFormat) : undefined);
+      if (parsed.format !== 'junit') core.info(`${rel}: ${parsed.format} format`);
       for (const w of parsed.warnings) warn(`${rel}: ${w}`);
       reports.push(parsed);
       reportFiles.push(rel);
@@ -105,7 +107,7 @@ export async function run(): Promise<void> {
       warn(`${rel} skipped: ${(e as Error).message}`);
     }
   }
-  if (!reportFiles.length) warn(`No JUnit XML reports matched "${patterns.replace(/\n/g, ', ')}". The attempt is recorded with zero tests so missing results stay visible.`);
+  if (!reportFiles.length) warn(`No test reports matched "${patterns.replace(/\n/g, ', ')}". The attempt is recorded with zero tests so missing results stay visible.`);
 
   const results = buildResults(reports, { workspace: ctx.workspace });
   const jobUrl = await resolveJobUrl(ctx, token, (m) => core.info(m));
