@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.9.1] - 2026-11-29
+
+### Fixed
+- Self-hosted model (`LOCAL_LLM_URL`): requests now send `think: false`. Hybrid-thinking models such as MiniCPM5 otherwise spent the whole token budget on hidden reasoning and never produced the JSON answer, so most explanations fell back to Gemini after a long wait.
+- Self-hosted answers are capped at 3072 tokens, so a model that starts repeating itself fails fast (about 30 s on a laptop GPU) and falls back, instead of holding the request until the 120 s timeout.
+
 ## [0.9.0] - 2026-11-28
 
 ### Added
