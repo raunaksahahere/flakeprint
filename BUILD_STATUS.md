@@ -1,7 +1,7 @@
 # Flakeprint — build status
 
 The scope is the private beta defined in the brief and `Flakeprint_Complete_Outperformer_Roadmap.pdf` (Phase 1).
-Quarantine and the public Marketplace listing are **out of scope** until after the beta.
+Quarantine was built in M10. The public Marketplace listing is done by the owner.
 
 Repository: https://github.com/raunaksahahere/flakeprint (public). License: Apache-2.0.
 
@@ -11,7 +11,7 @@ Rules for every session:
 - Ask before publishing to new places or enabling paid services.
 - Hosting (Vercel) is deferred: the owner will do it later.
 
-**Overall: M1–M15 ✅ (owner-only items open: Vercel + Render deploys, Marketplace listing) — released v0.2.0, v0.3.0, v0.4.0.**
+**Overall: M1–M15 ✅ (owner-only items open: Render + Vercel deploys, GitHub OAuth App, Marketplace listing) — latest release v0.6.0.**
 
 ## Milestone checklist
 
@@ -68,7 +68,7 @@ Rules for every session:
 - [x] `CHANGELOG.md`, `RELEASING.md` (including Marketplace steps), `LICENSE` (Apache-2.0), `NOTICE`.
 - [x] **Real-GitHub acceptance** of the Action: `flakeprint-demo` was run on the repo and the failed jobs re-run. Results are in the session log.
 - [ ] **Deferred (owner):** Vercel hosting plus real GitHub App sign-in. Follow the steps below.
-- [ ] **Later:** quarantine, Marketplace listing.
+- [x] Quarantine (built in M10). Marketplace listing: owner, see M6.
 
 ## Remaining roadmap (gap analysis vs `Flakeprint_Complete_Outperformer_Roadmap.pdf`)
 
@@ -85,97 +85,97 @@ Written on 2026-11-28, after v0.1.0. Milestones are in dependency order. Each se
 ### M6: Hosting + PR experience (finishes Phase 1)
 - [ ] **(owner)** Deploy `apps/web` on Vercel and add the redirect URI to the GitHub App; do one real sign-in and check the run page. *(Owner setup below.)*
 - [ ] **(owner)** Marketplace listing, following RELEASING.md.
-- [ ] One sticky PR comment, updated in place instead of re-posted:
+- [x] One sticky PR comment, updated in place instead of re-posted:
   - all flaky tests grouped, with expandable details;
   - state, commit, fingerprint, and the failed vs passed attempt links;
   - labelled as known flake, new flake, regression or recovery.
   - Needs `pull-requests: write`, which is optional.
-- [ ] A Flakeprint status check, with a policy of `off`, `warn` or `block`. It must never block when Flakeprint itself is down (§14).
-- [ ] A `comment-preview` / dry-run output of the PR comment.
+- [x] A Flakeprint status check, with a policy of `off`, `warn` or `block`. It must never block when Flakeprint itself is down (§14).
+- [x] A `comment-preview` / dry-run output of the PR comment.
 
 ### M7: Flakiness score + history analytics (Phase 2, §2)
-- [ ] A Beta-Binomial flake-rate posterior per test and settings, with a confidence interval and a plain-language explanation of the evidence.
-- [ ] A configurable minimum number of runs before a score is shown.
-- [ ] Failure rates over 7, 30 and 90 days, plus first failure, last failure, last healthy run and recovery history.
-- [ ] Duration trends and timeout tracking over time.
-- [ ] Failure rates broken down by branch, OS, runner, matrix values, and dependency version (taken from the lockfile hash).
-- [ ] Change-point detection for "became flaky" and "recovered".
-- [ ] Ranking by severity, CI impact and how often a test blocks PRs.
-- [ ] Simulation study: synthetic suites with known Bernoulli flake rates, sweeping thresholds to report precision, recall and detection latency. Publish the report.
+- [x] A Beta-Binomial flake-rate posterior per test and settings, with a confidence interval and a plain-language explanation of the evidence.
+- [x] A configurable minimum number of runs before a score is shown.
+- [x] Failure rates over 7, 30 and 90 days, plus first failure, last failure, last healthy run and recovery history.
+- [x] Duration trends and timeout tracking over time.
+- [x] Failure rates broken down by branch, OS, runner, matrix values, and dependency version (taken from the lockfile hash).
+- [x] Change-point detection for "became flaky" and "recovered".
+- [x] Ranking by severity, CI impact and how often a test blocks PRs.
+- [x] Simulation study: synthetic suites with known Bernoulli flake rates, sweeping thresholds to report precision, recall and detection latency. Publish the report.
 
 ### M8: Data-branch scale + reliability (§14, original brief)
-- [ ] A scheduled compaction workflow that rolls monthly shards into a snapshot (SQLite or Parquet), plus a retention policy and a deletion command.
-- [ ] Measure storage growth per 1,000 runs and per-run overhead, and document both.
-- [ ] Partial clone / sparse reads in the Action. Handle `truncated` git trees in the dashboard (list per month instead).
-- [ ] Rate-limit backoff on GitHub 403/429 responses, and error reporting / health signals for the dashboard.
-- [ ] Heuristics for renamed or moved tests (ID mapping), so history follows the test.
+- [x] A scheduled compaction workflow that rolls monthly shards into a snapshot (SQLite or Parquet), plus a retention policy and a deletion command.
+- [x] Measure storage growth per 1,000 runs and per-run overhead, and document both.
+- [x] Partial clone / sparse reads in the Action. Handle `truncated` git trees in the dashboard (list per month instead).
+- [x] Rate-limit backoff on GitHub 403/429 responses, and error reporting / health signals for the dashboard.
+- [x] Heuristics for renamed or moved tests (ID mapping), so history follows the test.
 
 ### M9: Dashboard v2 (§8, §15)
-- [ ] Repo overview: counts of tracked, healthy, flaky, broken, newly detected, recovered and critical tests; top time-wasting tests; recent activity.
-- [ ] Per-test page:
+- [x] Repo overview: counts of tracked, healthy, flaky, broken, newly detected, recovered and critical tests; top time-wasting tests; recent activity.
+- [x] Per-test page:
   - stable ID, file, owner, state, score and confidence;
   - a run timeline;
   - failure rate and duration trend;
   - fingerprints, commit history and environment history.
-- [ ] Navigation for flaky tests, broken tests, analytics and settings; search, filters and sorting.
-- [ ] A comparison view (failed vs passed attempt side by side), a log viewer, expandable stacks, and copyable IDs and fingerprints.
-- [ ] Analytics: daily, weekly and monthly views; comparisons across branches, suites and environments; CI time lost; before/after a fix.
-- [ ] CSV and JSON export (optional PDF). Keyboard shortcuts, an accessibility pass, guided onboarding, and a light/dark toggle.
+- [x] Navigation for flaky tests, broken tests, analytics and settings; search, filters and sorting.
+- [x] A comparison view (failed vs passed attempt side by side), a log viewer, expandable stacks, and copyable IDs and fingerprints.
+- [x] Analytics: daily, weekly and monthly views; comparisons across branches, suites and environments; CI time lost; before/after a fix.
+- [x] CSV and JSON export (PDF not built; it was optional). Keyboard shortcuts, an accessibility pass, guided onboarding, and a light/dark toggle.
 
 ### M10: Quarantine (§6; deferred by the original brief until after the beta)
-- [ ] A `.flakeprint/quarantine.yml` schema:
+- [x] A `.flakeprint/quarantine.yml` schema:
   - test ID, fingerprint;
   - reason, owner, approver;
   - start date, expiry date;
   - linked issue, recovery criteria, evidence link.
-- [ ] A bot that opens a PR to add or renew an entry; a human approves it. A test is never quarantined on a single failure.
-- [ ] Quarantined tests keep running and keep their results. Entries expire automatically, escalate, and need re-review once expired.
-- [ ] Repo and org quarantine limits, and branch-specific policies.
-- [ ] A warning when a quarantined test's fingerprint changes ("could be hiding a real regression"), plus an audit history and impact report.
-- [ ] Runner integrations: a pytest plugin, a Jest/Vitest config helper, and `go test -skip` generation.
+- [x] A bot that opens a PR to add or renew an entry; a human approves it. A test is never quarantined on a single failure.
+- [x] Quarantined tests keep running and keep their results. Entries expire automatically, escalate, and need re-review once expired.
+- [x] Repo and org quarantine limits, and branch-specific policies.
+- [x] A warning when a quarantined test's fingerprint changes ("could be hiding a real regression"), plus an audit history and impact report.
+- [x] Runner integrations: a pytest plugin, a Jest/Vitest config helper, and `go test -skip` generation.
 
 ### M11: Ownership + issues + notifications (§7, §16, Phase 2)
-- [ ] Find owners from CODEOWNERS and repo metadata, and map them to teams.
-- [ ] Create or update GitHub issues, labels and Projects tasks automatically. Track acknowledgment and resolution, and re-evaluate after new commits.
-- [ ] Track overdue and unresolved time, owner workload and escalation, worded without blaming individuals.
-- [ ] A weekly digest issue and a README badge.
-- [ ] Notifications for new flakes, escalations, recoveries, newly broken tests, quarantine expiry and assignments. Channels: Slack, Teams, Discord, email and generic webhooks, with thresholds and suppression to avoid spam.
+- [x] Find owners from CODEOWNERS and repo metadata, and map them to teams.
+- [x] Create or update GitHub issues, labels and Projects tasks automatically. Track acknowledgment and resolution, and re-evaluate after new commits.
+- [x] Track overdue and unresolved time, owner workload and escalation, worded without blaming individuals.
+- [x] A weekly digest issue and a README badge.
+- [x] Notifications for new flakes, escalations, recoveries, newly broken tests, quarantine expiry and assignments. Channels: Slack, Teams, Discord and generic webhooks (no built-in email; point a generic webhook at an email service), with thresholds and suppression to avoid spam.
 
 ### M12: Smart retry (§5)
-- [ ] Retry individual failed tests when the policy allows, with retry limits, a retry budget and backoff.
-- [ ] Skip retries for obviously deterministic failure kinds (for example broken tests with a stable fingerprint).
-- [ ] Keep the original failure: report the original result and the final result separately, and never turn a test green silently.
-- [ ] Track retry time, CI minutes and estimated cost. Teams can turn retries off.
+- [x] Retry individual failed tests when the policy allows, with retry limits, a retry budget and backoff.
+- [x] Skip retries for obviously deterministic failure kinds (for example broken tests with a stable fingerprint).
+- [x] Keep the original failure: report the original result and the final result separately, and never turn a test green silently.
+- [x] Track retry time, CI minutes and estimated cost. Teams can turn retries off.
 
 ### M13: Root-cause intelligence + differentiators (§3, §13, Phase 3)
-- [ ] **Evidence Capsule:** a permanent, immutable record per detection containing:
+- [x] **Evidence Capsule:** a permanent, immutable record per detection containing:
   - test identity, commit and run IDs;
   - timestamps and fingerprint;
   - source links, comparison method and detector version.
   - It stays even if the classification changes later.
-- [ ] **Explainable reliability score + reviewer assistant:** recommends investigate / likely environmental / possible regression / known flake / quarantine review / insufficient evidence, with reasons and links. It never decides a merge by default.
-- [ ] Pattern categories: timeout, race condition, network, randomness, setup, infrastructure.
-- [ ] Comparisons between successful and failed attempts:
+- [x] **Explainable reliability score + reviewer assistant:** recommends investigate / likely environmental / possible regression / known flake / quarantine review / insufficient evidence, with reasons and links. It never decides a merge by default.
+- [x] Pattern categories: timeout, race condition, network, randomness, setup, infrastructure.
+- [x] Comparisons between successful and failed attempts:
   - log diffs;
   - runtime, environment, dependency, runner and OS differences.
-- [ ] Optional AI explanation of the evidence: clearly separated from observed facts, offering alternative explanations and investigation steps, and never claiming a diagnosis.
-- [ ] Flake debt (unresolved flaky tests, age, owner and CI cost as technical debt) and CI time/cost intelligence (reruns, minutes, estimated cost).
-- [ ] Cross-environment analysis, and recovery verified only after enough stable evidence.
+- [x] Optional AI explanation of the evidence: clearly separated from observed facts, offering alternative explanations and investigation steps, and never claiming a diagnosis.
+- [x] Flake debt (unresolved flaky tests, age, owner and CI cost as technical debt) and CI time/cost intelligence (reruns, minutes, estimated cost).
+- [x] Cross-environment analysis, and recovery verified only after enough stable evidence.
 
 ### M14: Developer experience + configuration (§11, §12)
-- [ ] An npm CLI: `flakeprint record | analyze | quarantine | report`, a health check, and local dry-run with comment preview.
-- [ ] A config file (`.flakeprint.yml`) covering thresholds, evidence requirements, retries, quarantine, notifications, privacy and redaction, and full-log upload policy. Every setting documented with a default.
-- [ ] A setup wizard in the dashboard: detect workflows and report paths, generate copyable YAML, validate the setup, show friendly diagnostics.
-- [ ] Easy install and uninstall, including removing the data branch.
-- [ ] A separate public demo repository using `@v0`.
+- [x] An npm CLI: `flakeprint record | analyze | quarantine | report`, a health check, and local dry-run with comment preview.
+- [x] A config file (`.flakeprint.yml`) covering thresholds, evidence requirements, retries, quarantine, notifications, privacy and redaction, and full-log upload policy. Every setting documented with a default.
+- [x] A setup wizard in the dashboard: detect workflows and report paths, generate copyable YAML, validate the setup, show friendly diagnostics.
+- [x] Easy install and uninstall, including removing the data branch.
+- [x] A separate public demo repository using `@v0`.
 
 ### M15: Integrations + scale (§9, Phase 4)
-- [ ] Native formats beyond JUnit XML: CTRF, `go test -json`, NUnit/xUnit/TRX, TestNG, plus RSpec, Mocha, PHPUnit, Robot Framework, Cucumber, WebdriverIO, Rust, Swift and Kotlin.
-- [ ] Other CI providers: GitLab CI, Jenkins, CircleCI, Buildkite, Azure Pipelines, Bitbucket Pipelines.
-- [ ] Jira, Linear and a REST API.
-- [ ] Org-wide analytics, role-based access control and enterprise permissions, audit logs, retention controls, and a self-hosted deployment guide.
-- [ ] Merge-queue integration and predictive analysis.
-- [ ] Webhook ingestion, if added, with signature validation and idempotent duplicate deliveries.
+- [x] Native formats beyond JUnit XML: CTRF, `go test -json`, NUnit/xUnit/TRX, TestNG, plus Mocha, Robot Framework and Cucumber natively; RSpec, PHPUnit, WebdriverIO, Rust, Swift and Kotlin through their JUnit XML reporters.
+- [x] Other CI providers: GitLab CI, Jenkins, CircleCI, Buildkite, Azure Pipelines, Bitbucket Pipelines.
+- [x] Jira, Linear and a REST API.
+- [x] Org-wide analytics, access control (v0.6.0: public API + admins via Sign in with GitHub, by owner decision; the dashboard follows GitHub repo permissions), audit logs, retention controls, and a self-hosted deployment guide.
+- [x] Merge-queue integration and predictive analysis.
+- [x] Webhook ingestion, if added, with signature validation and idempotent duplicate deliveries.
 
 ### Positioning (§17; no code)
 - [ ] Before launch, verify claims about competitors and about native GitHub flaky-test support. Measure time saved before advertising it.
