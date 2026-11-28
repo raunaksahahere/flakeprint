@@ -11,7 +11,7 @@ Rules for every session:
 - Ask before publishing to new places or enabling paid services.
 - Hosting (Vercel) is deferred: the owner will do it later.
 
-**Overall: M1–M16 ✅ (owner-only items open: Render + Vercel deploys, GitHub OAuth App, Marketplace listing, ) — latest release v0.8.0, listed on the MCP Registry.**
+**Overall: M1–M16 ✅ (owner-only items open: Render + Vercel deploys, GitHub OAuth App, Marketplace listing) — latest release v0.8.0, listed on the MCP Registry.**
 
 ## Milestone checklist
 
