@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import Anthropic from '@anthropic-ai/sdk';
+import { GoogleGenAI } from '@google/genai';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildResults, countResults, encodeShard, jobKey, parseJUnitXml, settingsKey, shardPath } from '@flakeprint/core';
 import type { AttemptShard, TestSettings } from '@flakeprint/core';
@@ -41,14 +41,11 @@ const ghFetch = (async (url: string, init?: RequestInit) => {
   return new Response('{"message":"nf"}', { status: 404 });
 }) as unknown as typeof fetch;
 
-let claudeRequests: any[] = [];
-const claudeFetch = (async (_url: string, init?: RequestInit) => {
-  claudeRequests.push(JSON.parse(String(init?.body)));
-  return Response.json({
-    id: 'msg_1', type: 'message', role: 'assistant', model: 'claude-opus-5-5', stop_reason: 'end_turn', stop_sequence: null,
-    usage: { input_tokens: 10, output_tokens: 10 },
-    content: [{ type: 'text', text: JSON.stringify({ summary: 'Fails only with ECONNRESET on a third of commits.', hypotheses: [{ cause: 'Webhook server not ready', supportingEvidence: ['network fingerprint'], evidenceAgainst: [], likelihood: 'plausible' }, { cause: 'Port reuse between tests', supportingEvidence: [], evidenceAgainst: ['no EADDRINUSE'], likelihood: 'possible' }], investigationSteps: ['Log server readiness'], confidence: 'medium', caveats: ['Only 12 commits'] }) }],
-  });
+let aiRequests: Array<{ url: string; body: any }> = [];
+const geminiFetch = (async (url: string | URL | Request, init?: RequestInit) => {
+  aiRequests.push({ url: String(url), body: JSON.parse(String(init?.body)) });
+  const answer = { summary: 'Fails only with ECONNRESET on a third of commits.', hypotheses: [{ cause: 'Webhook server not ready', supportingEvidence: ['network fingerprint'], evidenceAgainst: [], likelihood: 'plausible' }, { cause: 'Port reuse between tests', supportingEvidence: [], evidenceAgainst: ['no EADDRINUSE'], likelihood: 'possible' }], investigationSteps: ['Log server readiness'], confidence: 'medium', caveats: ['Only 12 commits'] };
+  return Response.json({ candidates: [{ content: { role: 'model', parts: [{ text: JSON.stringify(answer) }] }, finishReason: 'STOP' }], modelVersion: 'gemini-3.8-flash', usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 10 } });
 }) as unknown as typeof fetch;
 
 let base = '';
@@ -57,7 +54,7 @@ let server: ReturnType<typeof createServer>;
 beforeAll(async () => {
   app = createApp({
     dbPath: ':memory:', apiKeys: API_KEYS, webhookSecret: SECRET, githubToken: 'ghs_test', githubApiUrl: 'https://api.test', dataBranch: 'flakeprint-data',
-    anthropic: new Anthropic({ apiKey: 'sk-test', fetch: claudeFetch, maxRetries: 0 }), stressWorkflow: 'stress.yml', retentionDays: 365, publicStatus: true,
+    gemini: new GoogleGenAI({ apiKey: 'gemini-test-key', httpOptions: { fetch: geminiFetch } }), stressWorkflow: 'stress.yml', retentionDays: 365, publicStatus: true,
     env: { JIRA_BASE_URL: 'https://acme.atlassian.net', JIRA_EMAIL: 'a@b', JIRA_API_TOKEN: 't', JIRA_PROJECT_KEY: 'FP' }, fetchImpl: ghFetch, log: () => {},
   });
   server = createServer(app.handler);
@@ -142,28 +139,30 @@ describe('backend', () => {
     expect(t.json.overview.attempts).toBe(history.length);
   });
 
-  it('AI explanation: facts kept separate, Claude Opus 5.5 with fallbacks, cached per evidence', async () => {
+  it('AI explanation: facts kept separate, Gemini Flash with a JSON schema, cached per evidence', async () => {
     const t = await call('GET', '/api/v1/repos/acme/shop/tests', KEYS.viewer);
     const id = t.json.tests.find((x: any) => x.name === 'webhook').idHash;
     expect((await call('POST', `/api/v1/repos/acme/shop/tests/${id}/explain`, KEYS.viewer)).status).toBe(403);
-    claudeRequests = [];
+    aiRequests = [];
     const e = await call('POST', `/api/v1/repos/acme/shop/tests/${id}/explain`, KEYS.analyst);
     expect(e.status).toBe(200);
     expect(e.json.facts.sameCommitFlipCommits).toBeGreaterThanOrEqual(2);
     expect(e.json.ai.hypotheses).toHaveLength(2);
     expect(e.json.disclaimer).toMatch(/Not a diagnosis/);
-    const req = claudeRequests[0];
-    expect(req.model).toBe('claude-opus-5-5');
-    expect(req.fallbacks).toBe('default');
-    expect(req.output_config.format.type).toBe('json_schema');
-    expect(req.messages[0].content).toContain('ECONNRESET');
+    const req = aiRequests[0]!;
+    expect(req.url).toContain('models/gemini-3.8-flash:generateContent');
+    expect(req.body.generationConfig.responseMimeType).toBe('application/json');
+    expect(req.body.generationConfig.responseJsonSchema.required).toContain('hypotheses');
+    expect(JSON.stringify(req.body.contents)).toContain('ECONNRESET');
+    expect(JSON.stringify(req.body.systemInstruction)).toContain('not a diagnosis');
+    expect(e.json.servedBy).toBe('gemini-3.8-flash');
     const direct = await call('POST', '/api/v1/explain', KEYS.analyst, { repo: 'acme/shop', facts: e.json.facts });
     expect(direct.json.ai.summary).toContain('ECONNRESET');
     expect((await call('POST', '/api/v1/explain', KEYS.analyst, { repo: 'acme/shop' })).status).toBe(400);
-    claudeRequests = [];
+    aiRequests = [];
     const again = await call('POST', `/api/v1/repos/acme/shop/tests/${id}/explain`, KEYS.analyst);
     expect(again.json.cached).toBe(true);
-    expect(claudeRequests).toHaveLength(0);
+    expect(aiRequests).toHaveLength(0);
   });
 
   it('tickets, stress dispatch, org overview, audit', { timeout: 20_000 }, async () => {

@@ -285,7 +285,7 @@ Done (all in `pnpm check`: core 159, action 29 unit + 8 e2e, cli 6, web 12 unit 
 - M15 (part) CTRF, go test -json, TRX, NUnit, xUnit, TestNG, Cucumber, Robot, Mocha formats; GitLab/Jenkins/CircleCI/Buildkite/Azure/Bitbucket detection; flake-risk prediction.
 
 ### Session 4, 2026-11-28: backend + v0.4.0
-- `backend/` (Node 24, `node:sqlite`, esbuild bundle, `backend/Dockerfile`, `render.yaml` at the root and in `backend/`): analysis API, signed + idempotent GitHub webhooks, history mirror, REST + org analytics, stress dispatch, AI explanations (Claude Opus 5.5, `fallbacks: "default"`, structured output, facts kept separate, cached), Jira/Linear, hashed API keys with roles/scopes, audit log, retention, status page. 7 tests with mocked GitHub/Claude/Jira/Linear. Image built and smoke-tested locally (`/healthz`, analyze, status page); CI job `backend-image` builds it.
+- `backend/` (Node 24, `node:sqlite`, esbuild bundle, `backend/Dockerfile`, `render.yaml` at the root and in `backend/`): analysis API, signed + idempotent GitHub webhooks, history mirror, REST + org analytics, stress dispatch, AI explanations (Gemini `gemini-3.8-flash` via `@google/genai`, JSON-schema output, facts kept separate, cached), Jira/Linear, hashed API keys with roles/scopes, audit log, retention, status page. 7 tests with mocked GitHub/Claude/Jira/Linear. Image built and smoke-tested locally (`/healthz`, analyze, status page); CI job `backend-image` builds it.
 - Dashboard explain page (facts first, optional AI section via the backend); acceptance test with a fake backend.
 - Fixed: reusable `stress.yml` downloaded a non-existent `v0` release.
 - `pnpm check`: 230 tests pass.
@@ -296,6 +296,6 @@ Live demo (2026-11-28): https://github.com/raunaksahahere/flakeprint-demo (publi
 - digest: issue #2 and `badge.json` ("1 of 4").
 
 Owner to do:
-1. Render: Blueprints → New → this repo; set `FLAKEPRINT_API_KEYS` (hashes), `GITHUB_TOKEN`, `GITHUB_WEBHOOK_SECRET`, optional `ANTHROPIC_API_KEY`. See backend/README.md.
+1. Render: Blueprints → New → this repo; set `FLAKEPRINT_API_KEYS` (hashes), `GITHUB_TOKEN`, `GITHUB_WEBHOOK_SECRET`, optional `GEMINI_API_KEY`. See backend/README.md.
 2. Vercel for `apps/web` (see "Owner setup"), plus `FLAKEPRINT_BACKEND_URL` / `FLAKEPRINT_BACKEND_KEY`.
 3. Marketplace listing per RELEASING.md.

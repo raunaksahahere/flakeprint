@@ -17,8 +17,10 @@ services:
         sync: false
       - key: GITHUB_WEBHOOK_SECRET
         sync: false
-      - key: ANTHROPIC_API_KEY          # optional: AI explanations
+      - key: GEMINI_API_KEY             # optional: AI explanations (Google AI Studio key)
         sync: false
+      - key: FLAKEPRINT_AI_MODEL
+        value: gemini-3.8-flash
       - key: FLAKEPRINT_DB
         value: /tmp/flakeprint.db       # free plan has no disk; history re-syncs from GitHub
       - key: FLAKEPRINT_RETENTION_DAYS

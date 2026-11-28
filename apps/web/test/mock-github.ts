@@ -179,7 +179,7 @@ export async function startMockGitHub(): Promise<{ state: MockState; close: () =
     if (path === '/backend/api/v1/explain' && req.method === 'POST') {
       if (auth !== 'Bearer backend-test-key') return send(req, res, 401, { error: 'missing or invalid API key' }, state);
       const body = JSON.parse(await readBody(req)) as { repo: string; facts: { test: { name: string } } };
-      return send(req, res, 200, { model: 'claude-opus-5-5', servedBy: 'claude-opus-5-5', disclaimer: 'AI-generated hypotheses. Not a diagnosis.', ai: { summary: `Evidence for ${body.facts.test.name} in ${body.repo}.`, hypotheses: [{ cause: 'Webhook arrives after the 500 ms timeout', supportingEvidence: ['fails on attempt 1 only'], evidenceAgainst: [], likelihood: 'plausible' }], investigationSteps: ['Log webhook arrival time'], confidence: 'low', caveats: ['one commit'] } }, state);
+      return send(req, res, 200, { model: 'gemini-3.8-flash', servedBy: 'gemini-3.8-flash', disclaimer: 'AI-generated hypotheses. Not a diagnosis.', ai: { summary: `Evidence for ${body.facts.test.name} in ${body.repo}.`, hypotheses: [{ cause: 'Webhook arrives after the 500 ms timeout', supportingEvidence: ['fails on attempt 1 only'], evidenceAgainst: [], likelihood: 'plausible' }], investigationSteps: ['Log webhook arrival time'], confidence: 'low', caveats: ['one commit'] } }, state);
     }
 
     // ---- api.github.com ----

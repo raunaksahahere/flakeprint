@@ -88,7 +88,7 @@ export default async function ExplainPage({ params, searchParams }: { params: Pr
       ) : !ask ? (
         <form method="get">
           <input type="hidden" name="ask" value="1" />
-          <p>Sends only the facts above (redacted messages, no source code) to the backend, which asks Claude for hypotheses and investigation steps.</p>
+          <p>Sends only the facts above (redacted messages, no source code) to the backend, which asks Gemini for hypotheses and investigation steps.</p>
           <button type="submit">Generate explanation</button>
         </form>
       ) : result && 'error' in result ? (

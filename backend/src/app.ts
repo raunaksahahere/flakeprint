@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import Anthropic from '@anthropic-ai/sdk';
+import { GoogleGenAI } from '@google/genai';
 import {
   DETECTOR_VERSION,
   analyze,
@@ -37,7 +37,8 @@ export interface AppConfig {
   githubToken?: string;
   githubApiUrl: string;
   dataBranch: string;
-  anthropic?: Anthropic;
+  gemini?: GoogleGenAI;
+  aiModel?: string;
   stressWorkflow: string;
   stressRepo?: string;
   retentionDays: number;
@@ -55,8 +56,9 @@ export function configFromEnv(env: Record<string, string | undefined> = process.
     ...(env.GITHUB_TOKEN ? { githubToken: env.GITHUB_TOKEN } : {}),
     githubApiUrl: (env.GITHUB_API_URL ?? 'https://api.github.com').replace(/\/$/, ''),
     dataBranch: env.FLAKEPRINT_DATA_BRANCH ?? 'flakeprint-data',
-    // The SDK reads ANTHROPIC_API_KEY itself; without a key, explanations are off.
-    ...(env.ANTHROPIC_API_KEY ? { anthropic: new Anthropic() } : {}),
+    // Without a Gemini API key (Google AI Studio), AI explanations are off.
+    ...(env.GEMINI_API_KEY ? { gemini: new GoogleGenAI({ apiKey: env.GEMINI_API_KEY }) } : {}),
+    ...(env.FLAKEPRINT_AI_MODEL ? { aiModel: env.FLAKEPRINT_AI_MODEL } : {}),
     stressWorkflow: env.FLAKEPRINT_STRESS_WORKFLOW ?? 'stress.yml',
     ...(env.FLAKEPRINT_STRESS_REPO ? { stressRepo: env.FLAKEPRINT_STRESS_REPO } : {}),
     retentionDays: Number(env.FLAKEPRINT_RETENTION_DAYS ?? 180),
@@ -157,12 +159,12 @@ export function createApp(cfg: AppConfig) {
     const method = req.method ?? 'GET';
     let m: RegExpExecArray | null;
 
-    if (method === 'GET' && path === '/healthz') return json(res, 200, { status: 'ok', detector: DETECTOR_VERSION, startedAt, ...store.stats(), ai: !!cfg.anthropic, github: !!cfg.githubToken, webhooks: !!cfg.webhookSecret });
+    if (method === 'GET' && path === '/healthz') return json(res, 200, { status: 'ok', detector: DETECTOR_VERSION, startedAt, ...store.stats(), ai: !!cfg.gemini, github: !!cfg.githubToken, webhooks: !!cfg.webhookSecret });
 
     if (method === 'GET' && path === '/') {
       if (!cfg.publicStatus) return json(res, 200, { service: 'flakeprint-backend', detector: DETECTOR_VERSION });
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'", 'x-frame-options': 'DENY' });
-      return void res.end(statusPage({ startedAt, stats: store.stats(), repos: store.repos(), jobs: store.recentJobs(15), analyses: store.recentAnalyses(10), ai: !!cfg.anthropic, github: !!cfg.githubToken, webhooks: !!cfg.webhookSecret, detector: DETECTOR_VERSION }));
+      return void res.end(statusPage({ startedAt, stats: store.stats(), repos: store.repos(), jobs: store.recentJobs(15), analyses: store.recentAnalyses(10), ai: !!cfg.gemini, github: !!cfg.githubToken, webhooks: !!cfg.webhookSecret, detector: DETECTOR_VERSION }));
     }
 
     // GitHub webhook: HMAC-verified, idempotent per delivery ID.
@@ -226,7 +228,7 @@ export function createApp(cfg: AppConfig) {
       const idHash = key.slice(0, 16);
       const cached = store.cachedExplanation(b.repo, idHash, key);
       if (cached) return json(res, 200, { ...(cached as object), cached: true });
-      const e = await explain(cfg.anthropic, b.facts);
+      const e = await explain(cfg.gemini, b.facts, cfg.aiModel);
       if (e.ai) store.saveExplanation(b.repo, idHash, key, e);
       audit(req, p, 'explain', `${b.repo}#${b.facts.test.id}`, { ai: !!e.ai, refused: !!e.refused, source: 'client-facts' });
       return json(res, 200, e);
@@ -303,7 +305,7 @@ export function createApp(cfg: AppConfig) {
         const key = evidenceKey(facts);
         const cached = store.cachedExplanation(repo, s.idHash, key);
         if (cached) return json(res, 200, { ...(cached as object), cached: true });
-        const e = await explain(cfg.anthropic, facts);
+        const e = await explain(cfg.gemini, facts, cfg.aiModel);
         if (e.ai) store.saveExplanation(repo, s.idHash, key, e);
         audit(req, p, 'explain', `${repo}#${s.idHash}`, { ai: !!e.ai, refused: !!e.refused });
         return json(res, 200, e);
