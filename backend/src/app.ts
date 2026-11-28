@@ -18,11 +18,12 @@ import {
   recommend,
   repoOverview,
   settingsKey,
+  sha256Hex,
   statsRow,
   testHealth,
 } from '@flakeprint/core';
 import type { AttemptShard, TestSettings } from '@flakeprint/core';
-import { AI_MODEL, evidenceFacts, evidenceKey, explain } from './ai.ts';
+import { AI_MODEL, evidenceFacts, evidenceKey, explain, proposeFix } from './ai.ts';
 import type { Explanation, LocalLlm } from './ai.ts';
 import { SESSION_COOKIE, SESSION_HOURS, STATE_COOKIE, checkCsrf, cookie, csrfToken, isAdmin, parseCookies, randomToken, readSession, signSession, verifyGithubSignature } from './auth.ts';
 import type { Session } from './auth.ts';
@@ -465,6 +466,27 @@ export function createApp(cfg: AppConfig) {
       if (!b.repo || !REPO.test(b.repo) || !b.facts?.test?.id) throw new HttpError(400, 'repo and facts required');
       if (JSON.stringify(b.facts).length > 200_000) throw new HttpError(413, 'facts too large');
       return { status: 200, body: await explainFacts(c, b.repo, evidenceKey(b.facts).slice(0, 16), b.facts, 'client-facts') };
+    }
+
+    // Propose a minimal fix for one test file sent by the client. Nothing is written anywhere: the
+    // client checks that the edits apply and opens any PR with the user's own GitHub token.
+    if (method === 'POST' && path === '/api/v1/fix') {
+      const b = JSON.parse((await input.raw()).toString('utf8') || '{}') as { repo?: unknown; facts?: ReturnType<typeof evidenceFacts>; path?: unknown; content?: unknown };
+      if (typeof b.repo !== 'string' || !REPO.test(b.repo)) throw new HttpError(400, 'repo must be owner/name');
+      if (!b.facts || typeof b.facts !== 'object' || Array.isArray(b.facts) || typeof b.facts.test?.id !== 'string') throw new HttpError(400, 'facts (as for /api/v1/explain) required');
+      if (JSON.stringify(b.facts).length > 200_000) throw new HttpError(413, 'facts too large');
+      const p = b.path;
+      if (typeof p !== 'string' || !p || p.length > 300 || /^[\\/]|^[A-Za-z]:|\0/.test(p) || p.split(/[\\/]/).includes('..')) throw new HttpError(400, 'path must be a relative file path (no "..", no leading "/", at most 300 characters)');
+      const text = b.content;
+      if (typeof text !== 'string' || !text.trim() || text.length > 40_000 || text.includes('\0') || text.replace(/\n$/, '').split('\n').length > 400) throw new HttpError(400, 'content must be the text of the test file (at most 400 lines and 40000 characters, no NUL bytes)');
+      const key = sha256Hex(JSON.stringify([b.facts, p, text])).slice(0, 24);
+      const cached = store.cachedExplanation(b.repo, 'fix', key);
+      if (cached) return { status: 200, body: { ...(cached as object), cached: true } };
+      if (cfg.gemini || cfg.local) limit(c, 'ai');
+      const r = await proposeFix(cfg.gemini, b.facts, p, text, cfg.aiModel, cfg.local);
+      if (r.fix) store.saveExplanation(b.repo, 'fix', key, r);
+      audit(c, 'fix-proposal', `${b.repo}#${b.facts.test.id}`, { ai: r.aiStatus, path: p, edits: r.fix?.edits.length ?? 0 });
+      return { status: 200, body: r };
     }
 
     if ((m = /^\/api\/v1\/repos\/([^/]+\/[^/]+)\/(ingest|sync|overview|tests|analytics|stress)$/.exec(path))) {

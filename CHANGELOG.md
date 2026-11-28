@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- `POST /api/v1/fix` (backend): an AI fix proposal for one flaky test. The caller sends the recorded facts, the test file's path and its content, and gets back `{ summary, edits: [{ search, replace }], rationale, confidence }` with `aiStatus`. It uses the same models as explanations (local model first, then Gemini) and a JSON schema. It is public like `/api/v1/explain` and counts against the `ai` limit; cached proposals don't count. Every request is audited as `fix-proposal`. The backend writes nothing: the caller checks that the edits apply and opens any pull request itself.
+
 ## [0.9.1] - 2026-11-29
 
 ### Fixed
