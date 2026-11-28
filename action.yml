@@ -159,6 +159,8 @@ outputs:
     description: Failing tests covered by quarantine in this attempt.
   quarantine-proposed:
     description: "quarantine-propose: number of entries proposed."
+  flake-risk:
+    description: Estimated probability (0–1) that a run of this suite fails because of a known flaky test.
   capsules:
     description: JSON list of evidence capsule IDs written in this run.
   digest-issue:

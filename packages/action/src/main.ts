@@ -22,6 +22,8 @@ import {
   jobKey,
   parseReport,
   parseConfig,
+  predictFlakeRisk,
+  buildTestStats,
   settingsKey,
   shardPath,
 } from '@flakeprint/core';
@@ -176,6 +178,7 @@ export async function run(): Promise<void> {
   const store = new HistoryStore({ dir, remoteUrl, branch: dataBranch, ...(token ? { token } : {}), log: (m) => core.info(m), partialClone: boolInput('partial-clone', false) });
   let shards: AttemptShard[] = [shard];
   let report: AnalysisReport | undefined;
+  let riskSection = '';
   try {
     let historyOk = true;
     try {
@@ -214,6 +217,12 @@ export async function run(): Promise<void> {
         shards = applyRenames(shards, renames);
       }
       report = analyze(shards, { repo: ctx.repo, sha: ctx.sha }, classify);
+      // Merge risk (merge queues and PRs): how likely a run is to be hit by a known flake.
+      const risk = predictFlakeRisk(buildTestStats(shards), new Set(results.map((r) => r.testId)));
+      if (risk.contributors.length) {
+        riskSection = `### Flake risk\n\n${risk.explanation} Expected re-runs before a green run: ${Number.isFinite(risk.expectedReruns) ? risk.expectedReruns.toFixed(2) : '∞'}.${ctx.mergeGroupPrs?.length ? ` Merge-queue group: PR ${ctx.mergeGroupPrs.map((n) => '#' + n).join(', ')}.` : ''}\n`;
+        core.setOutput('flake-risk', risk.probability.toFixed(4));
+      }
     }
 
     // Evidence capsules: one immutable, content-addressed record per confirmed detection.
@@ -252,9 +261,9 @@ export async function run(): Promise<void> {
   }
   // 3b. Pull-request comment (sticky, edited in place), preview file and commit status.
   await followUps({ ctx, token, report, warn, readOnly: !!readOnlyReason });
-  await prIntegration({ ctx, token, report, warn, extra: qEval && (qEval.covered.length || qEval.fingerprintChanged.length || qEval.expired.length) ? [quarantineSummary(qEval, suppressed)] : [] });
+  await prIntegration({ ctx, token, report, warn, extra: [...(qEval && (qEval.covered.length || qEval.fingerprintChanged.length || qEval.expired.length) ? [quarantineSummary(qEval, suppressed)] : []), ...(riskSection ? [riskSection] : [])] });
 
-  const summary = renderSummary({ ...(report ? { report } : {}), attempt, shardPath: path, writeStatus, dataBranch, reportFiles, warnings }) + (qEval ? '\n' + quarantineSummary(qEval, suppressed) : '');
+  const summary = renderSummary({ ...(report ? { report } : {}), attempt, shardPath: path, writeStatus, dataBranch, reportFiles, warnings }) + (qEval ? '\n' + quarantineSummary(qEval, suppressed) : '') + (riskSection ? '\n' + riskSection : '');
   if (process.env.GITHUB_STEP_SUMMARY) await core.summary.addRaw(summary).write();
   else core.info(summary);
 

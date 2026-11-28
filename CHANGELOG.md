@@ -4,6 +4,38 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-11-28
+
+### Dashboard v2 (M9)
+- Repo overview, flaky/broken/all test lists (search, state filter, sortable columns, `/` shortcut), per-test page (stable ID with copy, CODEOWNERS owner, flake rate with credible interval, run timeline, duration sparkline, fingerprints, commit and environment history), failed-vs-passed comparison with output diff and environment differences, analytics (daily/weekly/monthly, branches, settings, OS, before/after, flake debt and CI cost), setup wizard (detects workflows, frameworks and report paths, generates YAML, validates), CSV/JSON export, light/dark toggle (`t`), skip link and focus styles.
+
+### Quarantine (M10)
+- `.flakeprint/quarantine.yml` with owner, approver, expiry, fingerprint guard, issue and evidence links; repo limits; branch policies (`off | report | enforce`).
+- Quarantined tests keep running; under `enforce` a failed test step passes only when every failure is covered, and the original outcome is kept (`original-outcome`, summary, history).
+- Warnings when a quarantined test fails with a different fingerprint; expired entries stop applying and escalate.
+- `mode: quarantine-propose` opens one PR for tests that flipped on ≥ 2 commits. pytest plugin; `go test -skip` and JSON exports.
+
+### Ownership, issues, notifications (M11)
+- CODEOWNERS parsing; one issue per flaky test (assign owners, labels, GitHub Projects v2), comments on new evidence, reopen on recurrence.
+- `mode: digest`: weekly digest issue, verified-recovery closing, overdue labels and escalation, `badge.json` for a shields.io badge.
+- `notify`: Slack, Teams, Discord and generic webhooks; first-time events only, severity filter, burst summary.
+
+### Smart retry (M12)
+- `flakeprint retry`: per-test limit, budget, backoff, skips deterministic and mass failures; merged report keeps every original failure as `<flakyFailure>`; retry time, CI minutes and cost in `.flakeprint/retry/summary.json`.
+
+### Root cause (M13, part)
+- Immutable, content-addressed evidence capsules on the data branch; reviewer assistant with explained recommendations (never decides merges); pattern categories (timeout, race, network, randomness, setup, infrastructure, resource, assertion); flake debt; verified recovery.
+
+### Developer experience (M14)
+- `flakeprint` CLI: record, analyze, preview, report, quarantine, retry, stress, doctor, init, config, uninstall. Attached to every release as `flakeprint.mjs`.
+- `flakeprint stress`: the suite N times across Docker images, env vars and CPU/memory limits (or locally); reusable `.github/workflows/stress.yml` for Linux/Windows/macOS runners.
+- `.flakeprint.yml` with documented defaults (`docs/configuration.md`).
+
+### Integrations (M15, part)
+- Native formats: CTRF, `go test -json`, TRX, NUnit, xUnit.net, TestNG, Cucumber JSON, Robot Framework, Mocha JSON.
+- CLI recording from GitLab CI, Jenkins, CircleCI, Buildkite, Azure Pipelines and Bitbucket Pipelines.
+- Merge-queue (`merge_group`) context and a flake-risk estimate (`flake-risk` output and comment section).
+
 ## [0.2.0] - 2026-11-28
 
 ### Pull requests (M6)
@@ -49,5 +81,6 @@ First private-beta release.
 ### Demo
 - A deterministic demo suite: one test fails only on run attempt 1, a control test is always broken, and one test always passes.
 
+[0.3.0]: https://github.com/raunaksahahere/flakeprint/releases/tag/v0.3.0
 [0.2.0]: https://github.com/raunaksahahere/flakeprint/releases/tag/v0.2.0
 [0.1.0]: https://github.com/raunaksahahere/flakeprint/releases/tag/v0.1.0

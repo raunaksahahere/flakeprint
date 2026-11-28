@@ -41,3 +41,5 @@ export { DEFAULT_CONFIG, CONFIG_DOCS, parseConfig, renderConfigDocs } from './co
 export type { FlakeprintConfig } from './config.ts';
 export { detectCi, numericId } from './ci.ts';
 export type { CiProvider, CiContext } from './ci.ts';
+export { predictFlakeRisk } from './predict.ts';
+export type { FlakeRisk } from './predict.ts';

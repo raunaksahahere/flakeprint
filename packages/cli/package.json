@@ -1,9 +1,11 @@
 {
   "name": "@flakeprint/cli",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
-  "bin": { "flakeprint": "dist/flakeprint.mjs" },
+  "bin": {
+    "flakeprint": "dist/flakeprint.mjs"
+  },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",

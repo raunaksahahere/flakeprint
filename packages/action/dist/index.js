@@ -34207,7 +34207,7 @@ function isTimeout(message, details, type) {
 }
 
 // ../core/src/record.ts
-var DETECTOR_VERSION = "flakeprint-detector/0.2.0";
+var DETECTOR_VERSION = "flakeprint-detector/0.3.0";
 function settingsKey(s) {
   return "s_" + shortHash(canonicalJson({ ...s, matrix: s.matrix ?? null, extra: s.extra?.trim() || null }), 12);
 }
@@ -35739,6 +35739,21 @@ function parseConfig(text2) {
   return { config, errors };
 }
 
+// ../core/src/predict.ts
+function predictFlakeRisk(stats, testIds) {
+  const contrib = stats.filter((s) => s.flakeRate.shown && s.flipCommits > 0 && (!testIds || testIds.has(s.testId))).map((s) => ({ testId: s.testId, name: s.name, rate: s.flakeRate.mean })).sort((a, b) => b.rate - a.rate);
+  const pass = contrib.reduce((p, c) => p * (1 - c.rate), 1);
+  const probability = 1 - pass;
+  const expectedReruns = pass > 0 ? probability / pass : Infinity;
+  const pct = (x) => `${(x * 100).toFixed(1)}%`;
+  return {
+    probability,
+    expectedReruns,
+    contributors: contrib.slice(0, 10),
+    explanation: contrib.length ? `Estimated ${pct(probability)} chance that a run fails because of at least one of ${contrib.length} known flaky test(s) (independent posterior flake rates; top: ${contrib.slice(0, 3).map((c) => `${c.name} ${pct(c.rate)}`).join(", ")}).` : "No known flaky tests with enough evidence; no flake risk estimated."
+  };
+}
+
 // src/context.ts
 import { readFileSync } from "node:fs";
 function env(name, fallback) {
@@ -36775,6 +36790,7 @@ async function run() {
   const store = new HistoryStore({ dir, remoteUrl, branch: dataBranch, ...token ? { token } : {}, log: (m) => info(m), partialClone: boolInput("partial-clone", false) });
   let shards = [shard];
   let report;
+  let riskSection = "";
   try {
     let historyOk = true;
     try {
@@ -36809,6 +36825,14 @@ async function run() {
         shards = applyRenames(shards, renames);
       }
       report = analyze(shards, { repo: ctx.repo, sha: ctx.sha }, classify);
+      const risk = predictFlakeRisk(buildTestStats(shards), new Set(results.map((r) => r.testId)));
+      if (risk.contributors.length) {
+        riskSection = `### Flake risk
+
+${risk.explanation} Expected re-runs before a green run: ${Number.isFinite(risk.expectedReruns) ? risk.expectedReruns.toFixed(2) : "\u221E"}.${ctx.mergeGroupPrs?.length ? ` Merge-queue group: PR ${ctx.mergeGroupPrs.map((n) => "#" + n).join(", ")}.` : ""}
+`;
+        setOutput("flake-risk", risk.probability.toFixed(4));
+      }
     }
     if (report && historyOk && !readOnlyReason && mode !== "record" && boolInput("evidence-capsules", true)) {
       const caps = report.findings.filter((f) => f.state === "confirmed-flaky").map((f) => evidenceCapsule(report, f));
@@ -36842,8 +36866,8 @@ async function run() {
     }
   }
   await followUps({ ctx, token, report, warn, readOnly: !!readOnlyReason });
-  await prIntegration({ ctx, token, report, warn, extra: qEval && (qEval.covered.length || qEval.fingerprintChanged.length || qEval.expired.length) ? [quarantineSummary(qEval, suppressed)] : [] });
-  const summary2 = renderSummary({ ...report ? { report } : {}, attempt, shardPath: path6, writeStatus, dataBranch, reportFiles, warnings }) + (qEval ? "\n" + quarantineSummary(qEval, suppressed) : "");
+  await prIntegration({ ctx, token, report, warn, extra: [...qEval && (qEval.covered.length || qEval.fingerprintChanged.length || qEval.expired.length) ? [quarantineSummary(qEval, suppressed)] : [], ...riskSection ? [riskSection] : []] });
+  const summary2 = renderSummary({ ...report ? { report } : {}, attempt, shardPath: path6, writeStatus, dataBranch, reportFiles, warnings }) + (qEval ? "\n" + quarantineSummary(qEval, suppressed) : "") + (riskSection ? "\n" + riskSection : "");
   if (process.env.GITHUB_STEP_SUMMARY) await summary.addRaw(summary2).write();
   else info(summary2);
   if (suppressed) {

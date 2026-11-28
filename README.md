@@ -78,6 +78,58 @@ Run `mode: compact` on a schedule (see `.github/workflows/flakeprint-compact.yml
 
 Each test gets a Beta-Binomial flake-rate estimate (Jeffreys prior) with a 90% credible interval, counted only on commits where the test also passed with the same settings, so real regressions don't inflate it. The [simulation study](docs/simulation.md) shows zero false positives across every configuration tested.
 
+### Quarantine
+
+Add `.flakeprint/quarantine.yml` (or let the weekly `mode: quarantine-propose` workflow open a PR — it only proposes tests that flipped on at least two commits, never a single failure):
+
+```yaml
+version: 1
+mode: report            # off | report | enforce
+branches: { main: enforce, "release/*": report }
+limits: { maxEntries: 25, maxDays: 30 }
+entries:
+  - test: "test/cart.test.js::cart::webhook arrives"
+    fingerprint: fp_aea8dd98b049   # failures with another fingerprint are NOT covered
+    reason: Webhook race, tracked in #42
+    owner: "@acme/payments"
+    approver: "@lead"
+    since: 2026-11-28
+    expires: 2026-12-12
+```
+
+Quarantined tests keep running and keep their results. Under `enforce`, a failed test step passes only when **every** failure is quarantined with the expected fingerprint; the original outcome stays in the `original-outcome` output, the job summary and history. Expired entries stop applying and are escalated. A pytest plugin is in `integrations/pytest/` (non-strict xfail, so the test still runs); `flakeprint quarantine export --format go` prints a `go test -skip` regex.
+
+### Issues, digest, badge and notifications
+
+- `issues: true` keeps one issue per flaky test (CODEOWNERS owners, optional `project-url` for GitHub Projects), comments when it flakes again and reopens it if needed.
+- `mode: digest` (weekly, see `.github/workflows/flakeprint-digest.yml`) posts a digest issue, closes issues of tests whose recovery is verified, labels issues past `sla-days`, and writes `badge.json`:
+  `![flaky tests](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/OWNER/REPO/flakeprint-data/badge.json)`
+- `notify` sends first-time events only (new flake, newly broken, escalation, quarantine expiry) to Slack, Teams, Discord or any webhook, with a burst limit.
+- Each confirmed detection also gets an immutable **evidence capsule** on the data branch (`capsules/<test>/<sha>-<id>.json`), content-addressed so it never changes, even if the classification does later.
+
+### Report formats
+
+JUnit XML (pytest, Jest, Vitest, Go, Surefire, Playwright, Node, RSpec, PHPUnit, Mocha, WebdriverIO, cargo-nextest, Kotlin/Gradle, Swift via JUnit reporters) plus native **CTRF JSON, `go test -json`, TRX, NUnit, xUnit.net, TestNG, Cucumber JSON, Robot Framework `output.xml` and Mocha JSON**, detected automatically.
+
+## CLI
+
+Download `flakeprint.mjs` from a release (Node 22+). Works locally and on any CI (GitHub Actions, GitLab CI, Jenkins, CircleCI, Buildkite, Azure Pipelines, Bitbucket Pipelines).
+
+```bash
+node flakeprint.mjs analyze reports/*.xml            # classify against local or branch history
+node flakeprint.mjs record --push                    # store this attempt on flakeprint-data (FLAKEPRINT_TOKEN)
+node flakeprint.mjs preview                          # the PR comment, locally
+node flakeprint.mjs report --from-branch             # flake rates, impact and advice per test
+node flakeprint.mjs retry --framework vitest --results 'reports/*.xml' -- npx vitest run --reporter=junit --outputFile.junit=reports/junit.xml
+node flakeprint.mjs stress --runs 5 --image node:22-alpine --image node:24-alpine --env TZ=UTC --env TZ=Asia/Kolkata -- npm test
+node flakeprint.mjs doctor                           # health check
+```
+
+- **`retry`** re-runs only failures the policy allows (budget, per-test limit, backoff; deterministic failures and mass failures are not retried) and writes one merged report that keeps every original failure as `<flakyFailure>`, so a recovered test shows up as *suspected flaky* — never silently green.
+- **`stress`** runs your suite N times in separate Docker containers per environment (image × env vars × CPU/memory limits), or locally. Every run is an attempt on the same commit, so the normal detector finds tests that **flip in one environment** and tests that **only fail in some environments**. The reusable workflow `.github/workflows/stress.yml` does the same on real Linux, Windows and macOS runners.
+
+Configuration: optional `.flakeprint.yml`, every setting documented in [docs/configuration.md](docs/configuration.md).
+
 ## How it decides
 
 Flakeprint only compares executions of the **same test** on the **same commit** with the **same test settings**. Test settings are the workflow file, job, matrix values, runner OS and architecture, plus the optional `settings` input.
@@ -94,7 +146,7 @@ Retries of the same workflow run (`run_attempt`) are labelled `retry`. Other wor
 
 ## Dashboard
 
-`apps/web` is a Next.js dashboard. You sign in with a read-only GitHub App and see only the repositories that both the app installation and you can access. The live run page shows real GitHub job and step progress. When the Flakeprint report for that attempt lands, it shows inputs, counts, error fingerprints and links to both attempts. It has no database: everything is read from the GitHub API and the `flakeprint-data` branch. For GitHub App setup, see [BUILD_STATUS.md](BUILD_STATUS.md#owner-setup-for-the-dashboard).
+`apps/web` is a Next.js dashboard: repo overview (tracked / healthy / flaky / broken / new / recovered / critical, top time-wasting tests, recent activity), flaky and broken test lists with search, filters and sorting, a per-test page (stable ID, owner, state, flake rate with credible interval, run timeline, duration trend, fingerprints, commit and environment history, reviewer assistant), a failed-vs-passed comparison view, analytics (daily/weekly/monthly, branches, suites, environments, flake debt, before/after a fix), a setup wizard and CSV/JSON export. You sign in with a read-only GitHub App and see only the repositories that both the app installation and you can access. The live run page shows real GitHub job and step progress. When the Flakeprint report for that attempt lands, it shows inputs, counts, error fingerprints and links to both attempts. It has no database: everything is read from the GitHub API and the `flakeprint-data` branch. For GitHub App setup, see [BUILD_STATUS.md](BUILD_STATUS.md#owner-setup-for-the-dashboard).
 
 ## Privacy and security
 
@@ -117,7 +169,11 @@ pnpm check   # typecheck, unit tests, bundle, end-to-end test of the bundled act
 |---|---|
 | `packages/core` | Parser, identity, fingerprints, shards, classification |
 | `packages/action` | The GitHub Action; bundled to `dist/index.js`, which is committed |
-| `apps/web/src` | Next.js dashboard: `app/` (routes only), `features/{auth,repos,runs}` (logic + components per feature), `lib/` (GitHub client, config), `components/ui/` (Badge, Panel, Table), `styles/` |
+| `packages/cli` | The `flakeprint` CLI (bundled to `dist/flakeprint.mjs`, attached to releases) |
+| `integrations/pytest` | Quarantine plugin for pytest |
+| `demo/stress` | Demo suite for `flakeprint stress` (a run-order flake and a timezone bug) |
+| `scripts/` | Simulation study and storage measurement |
+| `apps/web/src` | Next.js dashboard: `app/` (routes only), `features/{auth,repos,runs,history}` (logic + components per feature), `lib/` (GitHub client, config), `components/` |
 | `demo/` | Deterministic demo suite, used by `.github/workflows/flakeprint-demo.yml` |
 
 See [RELEASING.md](RELEASING.md) for how releases are cut.
