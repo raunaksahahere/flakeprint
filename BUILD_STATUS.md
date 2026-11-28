@@ -11,7 +11,7 @@ Rules for every session:
 - Ask before publishing to new places or enabling paid services.
 - Hosting (Vercel) is deferred: the owner will do it later.
 
-**Overall: M1 ✅ · M2 ✅ · M3 ✅ · M4 ✅ · M5 ✅ locally; hosted deployment deferred by the owner.**
+**Overall: M1 ✅ · M2 ✅ · M3 ✅ · M4 ✅ · M5 ✅ locally; hosted deployment deferred by the owner. Remaining roadmap: M6–M15 (see "Remaining roadmap").**
 
 ## Milestone checklist
 
@@ -69,6 +69,117 @@ Rules for every session:
 - [x] **Real-GitHub acceptance** of the Action: `flakeprint-demo` was run on the repo and the failed jobs re-run. Results are in the session log.
 - [ ] **Deferred (owner):** Vercel hosting plus real GitHub App sign-in. Follow the steps below.
 - [ ] **Later:** quarantine, Marketplace listing.
+
+## Remaining roadmap (gap analysis vs `Flakeprint_Complete_Outperformer_Roadmap.pdf`)
+
+Written on 2026-11-28, after v0.1.0. Milestones are in dependency order. Each section number refers to the roadmap PDF; ✅ = done, 🟡 = partly done, ⬜ = not started.
+
+### What is already covered
+- **§1 Core detection:** stable IDs, same-commit comparison, the four flip patterns, flaky vs broken, first failure = new failure, parallel-safe idempotent writes, retries labelled separately from independent runs, missing tests, changed fingerprints. ✅
+- **§3 Root cause:** fingerprints, SimHash clustering, secret redaction. ✅
+- **§4 PR integration:** run, attempt and job links on every finding, job summary, annotations for confirmed flakes. 🟡
+- **§10 Security:** minimal token permissions, fork PRs read-only, redaction, encrypted sessions, read-only GitHub App. 🟡
+- **§11 Developer experience:** 5-line YAML setup, dry-run, deterministic demo. 🟡
+- **§18 Phase 1 MVP:** done except evidence-based PR comments and the hosted dashboard.
+
+### M6: Hosting + PR experience (finishes Phase 1)
+- [ ] **(owner)** Deploy `apps/web` on Vercel and add the redirect URI to the GitHub App; do one real sign-in and check the run page. *(Owner setup below.)*
+- [ ] **(owner)** Marketplace listing, following RELEASING.md.
+- [ ] One sticky PR comment, updated in place instead of re-posted:
+  - all flaky tests grouped, with expandable details;
+  - state, commit, fingerprint, and the failed vs passed attempt links;
+  - labelled as known flake, new flake, regression or recovery.
+  - Needs `pull-requests: write`, which is optional.
+- [ ] A Flakeprint status check, with a policy of `off`, `warn` or `block`. It must never block when Flakeprint itself is down (§14).
+- [ ] A `comment-preview` / dry-run output of the PR comment.
+
+### M7: Flakiness score + history analytics (Phase 2, §2)
+- [ ] A Beta-Binomial flake-rate posterior per test and settings, with a confidence interval and a plain-language explanation of the evidence.
+- [ ] A configurable minimum number of runs before a score is shown.
+- [ ] Failure rates over 7, 30 and 90 days, plus first failure, last failure, last healthy run and recovery history.
+- [ ] Duration trends and timeout tracking over time.
+- [ ] Failure rates broken down by branch, OS, runner, matrix values, and dependency version (taken from the lockfile hash).
+- [ ] Change-point detection for "became flaky" and "recovered".
+- [ ] Ranking by severity, CI impact and how often a test blocks PRs.
+- [ ] Simulation study: synthetic suites with known Bernoulli flake rates, sweeping thresholds to report precision, recall and detection latency. Publish the report.
+
+### M8: Data-branch scale + reliability (§14, original brief)
+- [ ] A scheduled compaction workflow that rolls monthly shards into a snapshot (SQLite or Parquet), plus a retention policy and a deletion command.
+- [ ] Measure storage growth per 1,000 runs and per-run overhead, and document both.
+- [ ] Partial clone / sparse reads in the Action. Handle `truncated` git trees in the dashboard (list per month instead).
+- [ ] Rate-limit backoff on GitHub 403/429 responses, and error reporting / health signals for the dashboard.
+- [ ] Heuristics for renamed or moved tests (ID mapping), so history follows the test.
+
+### M9: Dashboard v2 (§8, §15)
+- [ ] Repo overview: counts of tracked, healthy, flaky, broken, newly detected, recovered and critical tests; top time-wasting tests; recent activity.
+- [ ] Per-test page:
+  - stable ID, file, owner, state, score and confidence;
+  - a run timeline;
+  - failure rate and duration trend;
+  - fingerprints, commit history and environment history.
+- [ ] Navigation for flaky tests, broken tests, analytics and settings; search, filters and sorting.
+- [ ] A comparison view (failed vs passed attempt side by side), a log viewer, expandable stacks, and copyable IDs and fingerprints.
+- [ ] Analytics: daily, weekly and monthly views; comparisons across branches, suites and environments; CI time lost; before/after a fix.
+- [ ] CSV and JSON export (optional PDF). Keyboard shortcuts, an accessibility pass, guided onboarding, and a light/dark toggle.
+
+### M10: Quarantine (§6; deferred by the original brief until after the beta)
+- [ ] A `.flakeprint/quarantine.yml` schema:
+  - test ID, fingerprint;
+  - reason, owner, approver;
+  - start date, expiry date;
+  - linked issue, recovery criteria, evidence link.
+- [ ] A bot that opens a PR to add or renew an entry; a human approves it. A test is never quarantined on a single failure.
+- [ ] Quarantined tests keep running and keep their results. Entries expire automatically, escalate, and need re-review once expired.
+- [ ] Repo and org quarantine limits, and branch-specific policies.
+- [ ] A warning when a quarantined test's fingerprint changes ("could be hiding a real regression"), plus an audit history and impact report.
+- [ ] Runner integrations: a pytest plugin, a Jest/Vitest config helper, and `go test -skip` generation.
+
+### M11: Ownership + issues + notifications (§7, §16, Phase 2)
+- [ ] Find owners from CODEOWNERS and repo metadata, and map them to teams.
+- [ ] Create or update GitHub issues, labels and Projects tasks automatically. Track acknowledgment and resolution, and re-evaluate after new commits.
+- [ ] Track overdue and unresolved time, owner workload and escalation, worded without blaming individuals.
+- [ ] A weekly digest issue and a README badge.
+- [ ] Notifications for new flakes, escalations, recoveries, newly broken tests, quarantine expiry and assignments. Channels: Slack, Teams, Discord, email and generic webhooks, with thresholds and suppression to avoid spam.
+
+### M12: Smart retry (§5)
+- [ ] Retry individual failed tests when the policy allows, with retry limits, a retry budget and backoff.
+- [ ] Skip retries for obviously deterministic failure kinds (for example broken tests with a stable fingerprint).
+- [ ] Keep the original failure: report the original result and the final result separately, and never turn a test green silently.
+- [ ] Track retry time, CI minutes and estimated cost. Teams can turn retries off.
+
+### M13: Root-cause intelligence + differentiators (§3, §13, Phase 3)
+- [ ] **Evidence Capsule:** a permanent, immutable record per detection containing:
+  - test identity, commit and run IDs;
+  - timestamps and fingerprint;
+  - source links, comparison method and detector version.
+  - It stays even if the classification changes later.
+- [ ] **Explainable reliability score + reviewer assistant:** recommends investigate / likely environmental / possible regression / known flake / quarantine review / insufficient evidence, with reasons and links. It never decides a merge by default.
+- [ ] Pattern categories: timeout, race condition, network, randomness, setup, infrastructure.
+- [ ] Comparisons between successful and failed attempts:
+  - log diffs;
+  - runtime, environment, dependency, runner and OS differences.
+- [ ] Optional AI explanation of the evidence: clearly separated from observed facts, offering alternative explanations and investigation steps, and never claiming a diagnosis.
+- [ ] Flake debt (unresolved flaky tests, age, owner and CI cost as technical debt) and CI time/cost intelligence (reruns, minutes, estimated cost).
+- [ ] Cross-environment analysis, and recovery verified only after enough stable evidence.
+
+### M14: Developer experience + configuration (§11, §12)
+- [ ] An npm CLI: `flakeprint record | analyze | quarantine | report`, a health check, and local dry-run with comment preview.
+- [ ] A config file (`.flakeprint.yml`) covering thresholds, evidence requirements, retries, quarantine, notifications, privacy and redaction, and full-log upload policy. Every setting documented with a default.
+- [ ] A setup wizard in the dashboard: detect workflows and report paths, generate copyable YAML, validate the setup, show friendly diagnostics.
+- [ ] Easy install and uninstall, including removing the data branch.
+- [ ] A separate public demo repository using `@v0`.
+
+### M15: Integrations + scale (§9, Phase 4)
+- [ ] Native formats beyond JUnit XML: CTRF, `go test -json`, NUnit/xUnit/TRX, TestNG, plus RSpec, Mocha, PHPUnit, Robot Framework, Cucumber, WebdriverIO, Rust, Swift and Kotlin.
+- [ ] Other CI providers: GitLab CI, Jenkins, CircleCI, Buildkite, Azure Pipelines, Bitbucket Pipelines.
+- [ ] Jira, Linear and a REST API.
+- [ ] Org-wide analytics, role-based access control and enterprise permissions, audit logs, retention controls, and a self-hosted deployment guide.
+- [ ] Merge-queue integration and predictive analysis.
+- [ ] Webhook ingestion, if added, with signature validation and idempotent duplicate deliveries.
+
+### Positioning (§17; no code)
+- [ ] Before launch, verify claims about competitors and about native GitHub flaky-test support. Measure time saved before advertising it.
+- [ ] A "what we learned simulating flakiness" write-up, published after the M7 simulation study.
 
 ## Owner setup for the dashboard
 
