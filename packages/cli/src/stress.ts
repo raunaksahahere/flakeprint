@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { cp, mkdtemp, rm } from 'node:fs/promises';
+import { cp, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { analyze, buildResults, countResults, isFailure, jobKey, settingsKey } from '@flakeprint/core';
@@ -92,7 +92,9 @@ export async function stress(o: StressOptions): Promise<{ runs: StressRun[]; rep
   const queue = [...jobs];
   const worker = async () => {
     for (let j = queue.shift(); j; j = queue.shift()) {
-      const dir = await mkdtemp(join(tmpdir(), 'flakeprint-stress-'));
+      // realpath: on macOS the temp dir is behind a symlink (/var → /private/var) and reporters write
+      // the resolved path, which would otherwise make the test ID differ on every run.
+      const dir = await realpath(await mkdtemp(join(tmpdir(), 'flakeprint-stress-')));
       try {
         await cp(o.cwd, dir, { recursive: true, filter: (src) => !/[\\/](\.git|\.flakeprint)([\\/]|$)/.test(relative(o.cwd, src) ? '/' + relative(o.cwd, src) : '') });
         const runEnv = { ...j.env.env, FLAKEPRINT_STRESS_RUN: String(j.index), FLAKEPRINT_STRESS_ENV: j.env.label };

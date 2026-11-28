@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.1] - 2026-11-28
+
+### Fixes
+- `flakeprint stress` on macOS: per-run temp directories are resolved through `/private/var`, so test IDs no longer differ between runs (found on the live demo's macOS stress leg).
+
 ## [0.4.0] - 2026-11-28
 
 ### Backend (`backend/`, deployable on Render via `render.yaml`)
@@ -98,6 +103,7 @@ First private-beta release.
 ### Demo
 - A deterministic demo suite: one test fails only on run attempt 1, a control test is always broken, and one test always passes.
 
+[0.4.1]: https://github.com/raunaksahahere/flakeprint/releases/tag/v0.4.1
 [0.4.0]: https://github.com/raunaksahahere/flakeprint/releases/tag/v0.4.0
 [0.3.0]: https://github.com/raunaksahahere/flakeprint/releases/tag/v0.3.0
 [0.2.0]: https://github.com/raunaksahahere/flakeprint/releases/tag/v0.2.0
