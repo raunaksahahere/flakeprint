@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuites name="pytest tests"><testsuite name="pytest" errors="1" failures="1" skipped="1" tests="5" time="1.732" timestamp="2026-11-03T10:15:02.123456+00:00" hostname="fv-az123-456"><testcase classname="tests.test_math" name="test_add[1-2-3]" file="tests/test_math.py" line="10" time="0.001" /><testcase classname="tests.test_math" name="test_add[2-2-5]" file="tests/test_math.py" line="10" time="0.002"><failure message="assert 4 == 5&#10; +  where 4 = add(2, 2)">def test_add(a, b, expected):
+&gt;       assert add(a, b) == expected
+E       assert 4 == 5
+E        +  where 4 = add(2, 2)
+
+tests/test_math.py:12: AssertionError</failure></testcase><testcase classname="tests.test_net" name="test_fetch" file="tests/test_net.py" line="4" time="1.500"><error message="failed on setup with &quot;ConnectionRefusedError: [Errno 111] Connection refused&quot;">ConnectionRefusedError: [Errno 111] Connection refused
+/home/runner/work/app/app/tests/conftest.py:22: ConnectionRefusedError</error></testcase><testcase classname="tests.test_net" name="test_slow" file="tests/test_net.py" line="9" time="0.000"><skipped type="pytest.skip" message="needs network">tests/test_net.py:9: needs network</skipped></testcase><testcase classname="tests.test_obj" name="test_repr[&lt;Foo object at 0x7f3a2c1d9e80&gt;]" file="tests/test_obj.py" line="3" time="0.010" /></testsuite></testsuites>

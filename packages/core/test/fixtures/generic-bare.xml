@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<testsuite name="outer" tests="2">
+  <testsuite name="inner &amp; nested">
+    <testcase name="  spaced    name  " classname="pkg.Klass" time="1,250.5"/>
+  </testsuite>
+  <testcase classname="pkg.Klass" time="0.1"/>
+  <testcase name="secret leak" classname="pkg.Klass" time="0.1">
+    <error message="auth failed: token=ghp_abcdefghijklmnopqrstuvwxyz0123456789AB">Authorization: Bearer abcdefghijklmnopqrstuvwxyz.123
+postgres://admin:hunter22@db.internal:5432/app
+    at Object.run (/home/runner/work/x/x/a.js:1:1)</error>
+  </testcase>
+</testsuite>

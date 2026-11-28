@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites tests="3" failures="1">
+	<testsuite name="github.com/acme/api/store" tests="3" failures="1" errors="0" id="0" hostname="runner" time="0.031" timestamp="2026-11-03T10:00:00Z">
+		<properties><property name="go.version" value="go1.25.1"></property></properties>
+		<testcase name="TestPut" classname="github.com/acme/api/store" time="0.001"></testcase>
+		<testcase name="TestPut/overwrite" classname="github.com/acme/api/store" time="0.000"></testcase>
+		<testcase name="TestRace" classname="github.com/acme/api/store" time="0.020">
+			<failure message="Failed" type="">    store_test.go:41: got 3 items, want 4&#xA;    store_test.go:42: tmp dir /tmp/TestRace1234567/001</failure>
+		</testcase>
+	</testsuite>
+</testsuites>

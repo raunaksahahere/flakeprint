@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="jest tests" tests="3" failures="1" errors="0" time="2.103">
+  <testsuite name="Cart" errors="0" failures="1" skipped="0" timestamp="2026-11-03T10:00:00" time="2.01" tests="3">
+    <testcase classname="Cart adds items" name="Cart adds items" time="0.004" file="src/cart.test.ts">
+    </testcase>
+    <testcase classname="Cart applies discount" name="Cart applies discount" time="0.010" file="src/cart.test.ts">
+      <failure>Error: expect(received).toBe(expected) // Object.is equality
+
+Expected: 90
+Received: 100
+    at Object.&lt;anonymous&gt; (/home/runner/work/shop/shop/src/cart.test.ts:21:30)
+    at processTicksAndRejections (node:internal/process/task_queues:95:5)</failure>
+    </testcase>
+    <testcase classname="Cart checkout times out" name="Cart checkout times out" time="5.001" file="src/cart.test.ts">
+      <failure>thrown: "Exceeded timeout of 5000 ms for a test.
+Add a timeout value to this test to increase the timeout, if this is a long-running test."</failure>
+    </testcase>
+  </testsuite>
+</testsuites>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" name="com.acme.OrderServiceTest" time="3.2" tests="3" errors="0" skipped="0" failures="1">
+  <properties><property name="java.version" value="21.0.4"/></properties>
+  <testcase name="createsOrder" classname="com.acme.OrderServiceTest" time="0.1"/>
+  <testcase name="retriesPayment" classname="com.acme.OrderServiceTest" time="1.1">
+    <flakyFailure message="expected:&lt;PAID&gt; but was:&lt;PENDING&gt;" type="org.opentest4j.AssertionFailedError">
+      <stackTrace>org.opentest4j.AssertionFailedError: expected: &lt;PAID&gt; but was: &lt;PENDING&gt;
+	at com.acme.OrderServiceTest.retriesPayment(OrderServiceTest.java:44)</stackTrace>
+    </flakyFailure>
+  </testcase>
+  <testcase name="cancelsOrder" classname="com.acme.OrderServiceTest" time="2.0">
+    <failure message="Order 42 not cancelled" type="java.lang.AssertionError"><![CDATA[java.lang.AssertionError: Order 42 not cancelled
+	at com.acme.OrderServiceTest.cancelsOrder(OrderServiceTest.java:61)]]></failure>
+    <rerunFailure message="Order 43 not cancelled" type="java.lang.AssertionError"><stackTrace>java.lang.AssertionError: Order 43 not cancelled
+	at com.acme.OrderServiceTest.cancelsOrder(OrderServiceTest.java:61)</stackTrace></rerunFailure>
+  </testcase>
+</testsuite>
