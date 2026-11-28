@@ -542,27 +542,29 @@ export function App() {
           </div>
 
           <div className="bars-stage">
+            <div className="bars-cols">
+              {ATTEMPT_DAYS.map((d, idx) => (
+                <div key={d.num} className="bar-col">
+                  <div
+                    className={`bar-seg${d.c1 === 'striped' ? ' bar-striped' : ''}`}
+                    style={{
+                      height: `${d.h1}px`,
+                      background: d.c1 === 'striped' ? undefined : d.c1,
+                      opacity: activeDayIdx === idx ? 1 : 0.72,
+                    }}
+                  />
+                  <div
+                    className="bar-seg"
+                    style={{
+                      height: `${d.h2}px`,
+                      background: d.c2,
+                      opacity: activeDayIdx === idx ? 1 : 0.72,
+                    }}
+                  />
+                </div>
+              ))}
+            </div>
             <div className="chart-tooltip">{ATTEMPT_DAYS[activeDayIdx].tip}</div>
-            {ATTEMPT_DAYS.map((d, idx) => (
-              <div key={d.num} className="bar-col">
-                <div
-                  className={`bar-seg${d.c1 === 'striped' ? ' bar-striped' : ''}`}
-                  style={{
-                    height: `${d.h1}px`,
-                    background: d.c1 === 'striped' ? undefined : d.c1,
-                    opacity: activeDayIdx === idx ? 1 : 0.72,
-                  }}
-                />
-                <div
-                  className="bar-seg"
-                  style={{
-                    height: `${d.h2}px`,
-                    background: d.c2,
-                    opacity: activeDayIdx === idx ? 1 : 0.72,
-                  }}
-                />
-              </div>
-            ))}
           </div>
         </div>
 
