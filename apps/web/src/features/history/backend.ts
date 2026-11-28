@@ -25,3 +25,14 @@ export async function askBackend(cfg: { url: string }, repo: string, facts: unkn
     return { error: `backend unreachable: ${(e as Error).message}` };
   }
 }
+
+/** POST JSON to a public backend endpoint. Errors and timeouts come back as `{ error }`. */
+export async function postBackend<T extends object>(cfg: { url: string }, path: string, body: unknown, timeoutMs = 20_000): Promise<T | { error: string }> {
+  try {
+    const res = await fetch(`${cfg.url}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store', signal: AbortSignal.timeout(timeoutMs) });
+    const json = (await res.json().catch(() => ({}))) as T & { error?: string };
+    return res.ok ? json : { error: `${json.error ?? 'request failed'} (backend returned ${res.status})` };
+  } catch (e) {
+    return { error: `backend unreachable: ${(e as Error).message}` };
+  }
+}

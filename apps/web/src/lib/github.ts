@@ -127,10 +127,12 @@ export class GitHubClient {
     this.tokenKey = createHash('sha256').update(token).digest('hex').slice(0, 16);
   }
 
-  async request<T>(path: string, opts: { cache?: boolean } = {}): Promise<T> {
+  async request<T>(path: string, opts: { cache?: boolean; method?: 'POST' | 'PUT' | 'PATCH'; body?: unknown } = {}): Promise<T> {
     const url = path.startsWith('http') ? path : `${this.apiUrl}${path}`;
     const key = `${this.tokenKey} ${url}`;
-    const cached = opts.cache === false ? undefined : etagCache.get(key);
+    // Writes are never cached and never retried (a retried POST could open a second PR).
+    const write = opts.method !== undefined;
+    const cached = opts.cache === false || write ? undefined : etagCache.get(key);
     const headers: Record<string, string> = {
       authorization: `Bearer ${this.token}`,
       accept: 'application/vnd.github+json',
@@ -138,13 +140,14 @@ export class GitHubClient {
       'user-agent': 'flakeprint-web',
     };
     if (cached) headers['if-none-match'] = cached.etag;
+    if (write) headers['content-type'] = 'application/json';
     let res: Response;
     for (let attempt = 0; ; attempt++) {
       health.requests++;
-      res = await this.fetchImpl(url, { headers, cache: 'no-store', signal: AbortSignal.timeout(20_000) });
+      res = await this.fetchImpl(url, { method: opts.method ?? 'GET', headers, ...(write ? { body: JSON.stringify(opts.body ?? {}) } : {}), cache: 'no-store', signal: AbortSignal.timeout(20_000) });
       const rem = res.headers.get('x-ratelimit-remaining');
       if (rem !== null) health.rateLimit = { remaining: Number(rem), limit: Number(res.headers.get('x-ratelimit-limit') ?? 0), reset: new Date(Number(res.headers.get('x-ratelimit-reset') ?? 0) * 1000).toISOString() };
-      const delay = res.ok || res.status === 304 ? undefined : retryDelay(res, attempt);
+      const delay = res.ok || res.status === 304 || write ? undefined : retryDelay(res, attempt);
       if (delay === undefined || attempt >= 2) break;
       health.retries++;
       await new Promise((r) => setTimeout(r, delay));
@@ -158,9 +161,10 @@ export class GitHubClient {
       health.lastError = { at: new Date().toISOString(), status: res.status, message };
       throw new GitHubError(res.status, message);
     }
+    if (res.status === 204) return undefined as T;
     const body = (await res.json()) as T;
     const etag = res.headers.get('etag');
-    if (etag && opts.cache !== false) remember(etagCache, key, { etag, body, at: Date.now() });
+    if (etag && opts.cache !== false && !write) remember(etagCache, key, { etag, body, at: Date.now() });
     return body;
   }
 
@@ -176,6 +180,10 @@ export class GitHubClient {
       if (items.length < 100 || (total !== undefined && out.length >= total)) break;
     }
     return out;
+  }
+
+  send<T>(method: 'POST' | 'PUT' | 'PATCH', path: string, body: unknown): Promise<T> {
+    return this.request<T>(path, { method, body });
   }
 
   getUser() {

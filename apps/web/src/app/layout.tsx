@@ -2,7 +2,6 @@ import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { UserMenu } from '@/features/auth/UserMenu';
 import { currentSession } from '@/features/auth/guard';
-import { isAdmin } from '@/features/admin/admin';
 import { ConfigError } from '@/lib/config';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import '@/styles/globals.css';
@@ -34,7 +33,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             <b>Flakeprint</b>
           </a>
           <span>
-            <ThemeToggle /> {session ? <UserMenu user={session.user} admin={isAdmin(session.user.login)} /> : null}
+            <ThemeToggle /> {session ? <UserMenu user={session.user} /> : null}
           </span>
         </header>
         <main id="main">{children}</main>

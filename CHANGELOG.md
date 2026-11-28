@@ -4,6 +4,19 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- **Repo actions in the dashboard**, for signed-in users with write (push) access to the repository. Everything runs with the user's own GitHub token, and every Server Action re-checks the session and push permission on the server. Users without push access see a note instead of the buttons.
+  - **Sync** (Runs page): asks the backend (`FLAKEPRINT_BACKEND_URL`) to re-read the data branch.
+  - **Run stress** (Runs page): dispatches `stress.yml` with `runs` (1–10, default 5) on a validated ref (default: the default branch).
+  - **Propose fix** (test page, flaky tests only, button only): sends the facts and the test file (≤ 400 lines, ≤ 40,000 characters) to the backend's `POST /api/v1/fix`. If every edit applies cleanly, it opens a **draft** PR labelled `flakeprint-fix` from a `flakeprint/fix-<idHash>` branch. Otherwise it opens an issue. It does nothing if the test was already proposed (marker `<!-- flakeprint-fix:<idHash> -->`), if the user has reached their open fix PR limit, or if the AI is down. Nothing is ever merged automatically.
+  - **Max open fix PRs** (Repositories page): each user sets their own limit (0–50, default 10), stored in the `fp_prefs` cookie.
+  - Runs page logs: the latest stress runs and the PRs and issues labelled `flakeprint-fix`.
+
+### Changed
+- The dashboard's GitHub App now needs **Read & write** for Contents, Pull requests, Issues and Actions (Metadata: Read). See BUILD_STATUS.md → "Owner setup". Without the upgrade, reading still works and the actions say which permission is missing.
+
 ## [0.9.1] - 2026-11-29
 
 ### Fixed

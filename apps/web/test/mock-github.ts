@@ -14,8 +14,6 @@ export const CLIENT_SECRET = 'test-client-secret';
 export const OWNER = 'acme';
 export const SHA = 'c0ffee0000000000000000000000000000000001';
 export const RUN_ID = 9001;
-export const ADMIN_KEY = 'test-admin-key-must-never-reach-the-browser';
-export const FLAKY_ID = '0123abcd0123abcd';
 
 export interface MockJobPhase {
   status: 'queued' | 'in_progress' | 'completed';
@@ -45,8 +43,22 @@ export interface MockState {
   files: Map<string, string>;
   /** Login returned by /user (default octo-dev). */
   login?: string;
-  /** Fake backend admin API (/backend/api/v1/admin/…, sync, stress, fix). */
-  admin: { storage: boolean; settings: { fixPrLimit: number; autoFix: boolean }; requests: Array<{ method: string; path: string; auth?: string; admin?: string; body: string }> };
+  /** Repositories where the signed-in user has no push permission. */
+  noPush: Set<string>;
+  /** Every write to GitHub and every backend sync/fix call: method, path, parsed body, token. */
+  writes: Array<{ method: string; path: string; body: any; auth?: string }>;
+  /** Fail a request with this status, keyed by "METHOD /repos/owner/name/rest". */
+  failures: Record<string, number>;
+  /** Issues and PRs (one number space) as the issues API returns them. */
+  issues: Array<{ number: number; title: string; body: string; state: 'open' | 'closed'; draft?: boolean; pull_request?: { merged_at: string | null }; user: { login: string }; labels: Array<{ name: string }>; html_url: string; created_at: string; head?: string; base?: string }>;
+  labels: Set<string>;
+  branches: Map<string, string>;
+  /** Commits made with the contents API. */
+  commits: Array<{ branch: string; path: string; content: string; sha: string; message: string }>;
+  /** Runs of stress.yml, or undefined when the repository has no such workflow. */
+  stressRuns: Array<Record<string, unknown>> | undefined;
+  /** The fake backend's answer to POST /api/v1/fix. */
+  fixAnswer: unknown;
 }
 
 function etagOf(body: string) {
@@ -136,7 +148,15 @@ export async function startMockGitHub(): Promise<{ state: MockState; close: () =
       ['.github/CODEOWNERS', '* @acme/everyone\ntest/ @acme/qa\n'],
       ['.github/workflows/ci.yml', 'name: ci\non: [push]\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v7\n      - id: tests\n        run: npm test\n'],
     ]),
-    admin: { storage: true, settings: { fixPrLimit: 3, autoFix: false }, requests: [] },
+    noPush: new Set(),
+    writes: [],
+    failures: {},
+    issues: [],
+    labels: new Set(),
+    branches: new Map(),
+    commits: [],
+    stressRuns: undefined,
+    fixAnswer: { aiStatus: 'down', model: null, fix: null, disclaimer: 'AI is down' },
   };
 
   const server = createServer(async (req, res) => {
@@ -189,36 +209,13 @@ export async function startMockGitHub(): Promise<{ state: MockState; close: () =
       return send(req, res, 200, { aiStatus: 'up', model: 'gemini-3.8-flash', servedBy: 'gemini-3.8-flash', disclaimer: 'AI-generated hypotheses. Not a diagnosis.', ai: { summary: `Evidence for ${body.facts.test.name} in ${body.repo}.`, hypotheses: [{ cause: 'Webhook arrives after the 500 ms timeout', supportingEvidence: ['fails on attempt 1 only'], evidenceAgainst: [], likelihood: 'plausible' }], investigationSteps: ['Log webhook arrival time'], confidence: 'low', caveats: ['one commit'] } }, state);
     }
 
-    // ---- fake Flakeprint backend (admin API, needs the admin key + an admin login) ----
-    if (path.startsWith('/backend/api/v1/admin/') || /^\/backend\/api\/v1\/repos\/[^/]+\/[^/]+\/(sync|stress|tests\/[^/]+\/fix)$/.test(path)) {
-      const body = await readBody(req);
-      const admin = req.headers['x-flakeprint-admin'] as string | undefined;
-      state.admin.requests.push({ method: req.method ?? 'GET', path: path + url.search, ...(auth ? { auth } : {}), ...(admin ? { admin } : {}), body });
-      if (auth !== `Bearer ${ADMIN_KEY}`) return send(req, res, 401, { error: 'bad admin key' }, state);
-      if (admin !== 'octo-dev') return send(req, res, 403, { error: `${admin} is not an admin` }, state);
-      const p = path.slice('/backend'.length);
-      if (p === '/api/v1/admin/repos') {
-        return send(req, res, 200, { repos: [{ repo: `${OWNER}/shop`, tracked: 3, flaky: 1, broken: 1, critical: 0, ciMinutesLost: 12.5, lastRecordedAt: '2026-11-28T10:02:00.000Z', flakyTests: [{ idHash: FLAKY_ID, name: 'payment webhook arrives before timeout', file: 'test/demo.test.js', health: 'flaky', flakeRate: '34%' }] }] }, state);
-      }
-      if (p === '/api/v1/admin/logs') {
-        return send(req, res, 200, {
-          stressRuns: [{ repo: `${OWNER}/shop`, runId: 555, url: `${state.baseUrl}/${OWNER}/shop/actions/runs/555`, status: 'completed', conclusion: 'success', ref: 'main', createdAt: '2026-11-28T11:00:00Z' }],
-          fixes: [{ repo: `${OWNER}/shop`, kind: 'pr', number: 42, url: `${state.baseUrl}/${OWNER}/shop/pull/42`, title: 'Fix flaky webhook test', state: 'open', draft: true, idHash: FLAKY_ID, createdAt: '2026-11-28T12:00:00Z' }],
-          errors: url.searchParams.get('repo') ? [] : ['other/lib: token cannot read pull requests'],
-        }, state);
-      }
-      if (p === '/api/v1/admin/settings') {
-        if (req.method === 'PUT') {
-          if (!state.admin.storage) return send(req, res, 409, { error: 'settings storage is not configured on the backend' }, state);
-          state.admin.settings = { ...state.admin.settings, ...(JSON.parse(body) as object) };
-        }
-        return send(req, res, 200, { settings: state.admin.settings, stored: state.admin.storage, source: state.admin.storage ? 'database' : null }, state);
-      }
-      if (p === '/api/v1/admin/token-check') return send(req, res, 200, { repo: url.searchParams.get('repo'), checks: [{ permission: 'actions: write', ok: true, detail: 'can dispatch workflows' }, { permission: 'pull_requests: write', ok: false, detail: 'missing: cannot open fix PRs' }] }, state);
-      if (p.endsWith('/sync')) return send(req, res, 202, { job: 7 }, state);
-      if (p.endsWith('/stress')) return send(req, res, 202, { job: 8, note: 'dispatches stress.yml' }, state);
-      if (p.endsWith('/fix')) return send(req, res, 200, { kind: 'pr', url: `${state.baseUrl}/${OWNER}/shop/pull/43`, reason: 'draft PR with a longer timeout' }, state);
-      return send(req, res, 404, { error: 'not found' }, state);
+    // ---- fake Flakeprint backend: sync and AI fixes (public, no credentials) ----
+    if (req.method === 'POST' && (path === '/backend/api/v1/fix' || /^\/backend\/api\/v1\/repos\/[^/]+\/[^/]+\/sync$/.test(path))) {
+      const body = JSON.parse((await readBody(req)) || '{}') as unknown;
+      state.writes.push({ method: 'POST', path, body, ...(auth ? { auth } : {}) });
+      if (auth) return send(req, res, 400, { error: 'the public backend needs no credentials; none should be sent' }, state);
+      if (path.endsWith('/sync')) return send(req, res, 202, { job: 7 }, state);
+      return send(req, res, 200, state.fixAnswer, state);
     }
 
     // ---- api.github.com ----
@@ -241,6 +238,67 @@ export async function startMockGitHub(): Promise<{ state: MockState; close: () =
       const known = Object.values(state.installations).flat().includes(full) || state.extraReadable.includes(full);
       if (!known) return send(req, res, 404, { message: 'Not Found' }, state);
       const rest = m[3] ?? '';
+      const who = state.login ?? 'octo-dev';
+      if (rest === '' && req.method === 'GET') return send(req, res, 200, { ...repoJson(full, state.baseUrl), permissions: { admin: false, push: !state.noPush.has(full), pull: true } }, state);
+      const failure = state.failures[`${req.method} /repos/${full}${rest}`];
+      if (req.method !== 'GET') {
+        const body = JSON.parse((await readBody(req)) || '{}') as any;
+        state.writes.push({ method: req.method!, path: `/repos/${full}${rest}`, body, ...(auth ? { auth } : {}) });
+        if (failure) return send(req, res, failure, { message: 'Resource not accessible by integration' }, state);
+        if (req.method === 'POST' && rest === '/actions/workflows/stress.yml/dispatches') {
+          if (!state.stressRuns) return send(req, res, 404, { message: 'Not Found' }, state);
+          res.writeHead(204);
+          res.end();
+          state.requests.at(-1)!.status = 204;
+          return;
+        }
+        if (req.method === 'POST' && rest === '/labels') {
+          if (state.labels.has(body.name)) return send(req, res, 422, { message: 'Validation Failed' }, state);
+          state.labels.add(body.name);
+          return send(req, res, 201, { name: body.name }, state);
+        }
+        if (req.method === 'POST' && rest === '/git/refs') {
+          const name = String(body.ref).replace(/^refs\/heads\//, '');
+          if (state.branches.has(name)) return send(req, res, 422, { message: 'Reference already exists' }, state);
+          state.branches.set(name, body.sha);
+          return send(req, res, 201, { ref: body.ref, object: { sha: body.sha } }, state);
+        }
+        if (req.method === 'PUT' && rest.startsWith('/contents/')) {
+          const p = decodeURIComponent(rest.slice('/contents/'.length));
+          const cur = state.files.get(p);
+          if (cur === undefined || body.sha !== gitBlobSha(Buffer.from(cur))) return send(req, res, 409, { message: 'sha does not match' }, state);
+          if (!state.branches.has(body.branch)) return send(req, res, 404, { message: 'Branch not found' }, state);
+          const content = Buffer.from(body.content, 'base64').toString('utf8');
+          state.commits.push({ branch: body.branch, path: p, content, sha: body.sha, message: body.message });
+          return send(req, res, 201, { commit: { sha: 'f00d' } }, state);
+        }
+        const item = (extra: object) => {
+          const number = 100 + state.issues.length;
+          const it = { number, title: body.title, body: body.body, state: 'open' as const, user: { login: who }, labels: (body.labels ?? []).map((name: string) => ({ name })), html_url: `${state.baseUrl}/${full}/${'head' in extra ? 'pull' : 'issues'}/${number}`, created_at: new Date().toISOString(), ...extra };
+          state.issues.unshift(it);
+          return it;
+        };
+        if (req.method === 'POST' && rest === '/pulls') return send(req, res, 201, item({ head: body.head, base: body.base, draft: body.draft === true, pull_request: { merged_at: null } }), state);
+        if (req.method === 'POST' && rest === '/issues') return send(req, res, 201, item({}), state);
+        const lb = /^\/issues\/(\d+)\/labels$/.exec(rest);
+        if (req.method === 'POST' && lb) {
+          const it = state.issues.find((i) => i.number === Number(lb[1]));
+          if (!it) return send(req, res, 404, { message: 'Not Found' }, state);
+          it.labels.push(...(body.labels as string[]).map((name) => ({ name })));
+          return send(req, res, 200, it.labels, state);
+        }
+        return send(req, res, 404, { message: 'Not Found' }, state);
+      }
+      if (failure) return send(req, res, failure, { message: 'Resource not accessible by integration' }, state);
+      if (rest === '/actions/workflows/stress.yml/runs') return state.stressRuns ? send(req, res, 200, { total_count: state.stressRuns.length, workflow_runs: state.stressRuns }, state) : send(req, res, 404, { message: 'Not Found' }, state);
+      if (rest === '/issues') {
+        const label = url.searchParams.get('labels');
+        const perPage = Number(url.searchParams.get('per_page') ?? 30);
+        const page = Number(url.searchParams.get('page') ?? 1);
+        const all = state.issues.filter((i) => !label || i.labels.some((l) => l.name === label));
+        return send(req, res, 200, all.slice((page - 1) * perPage, page * perPage), state);
+      }
+      if (rest === '/git/ref/heads/main') return send(req, res, 200, { ref: 'refs/heads/main', object: { sha: SHA } }, state);
       if (rest === '/actions/runs') return send(req, res, 200, { total_count: 1, workflow_runs: full === `${OWNER}/shop` ? [runJson(state, state.runAttempt)] : [] }, state);
       if (rest === `/actions/runs/${RUN_ID}`) return send(req, res, 200, runJson(state, state.runAttempt), state);
       let a = new RegExp(`^/actions/runs/${RUN_ID}/attempts/(\\d+)$`).exec(rest);
@@ -261,7 +319,7 @@ export async function startMockGitHub(): Promise<{ state: MockState; close: () =
         if (full !== `${OWNER}/shop`) return send(req, res, 404, { message: 'Not Found' }, state);
         const p = decodeURIComponent(rest.slice('/contents/'.length));
         const file = state.files.get(p);
-        if (file !== undefined) return send(req, res, 200, { type: 'file', name: p.split('/').pop(), path: p, encoding: 'base64', content: Buffer.from(file).toString('base64') }, state);
+        if (file !== undefined) return send(req, res, 200, { type: 'file', name: p.split('/').pop(), path: p, sha: gitBlobSha(Buffer.from(file)), encoding: 'base64', content: Buffer.from(file).toString('base64') }, state);
         const children = [...state.files.keys()].filter((k) => k.startsWith(p + '/') && !k.slice(p.length + 1).includes('/'));
         if (children.length) return send(req, res, 200, children.map((k) => ({ type: 'file', name: k.split('/').pop(), path: k })), state);
         return send(req, res, 404, { message: 'Not Found' }, state);
