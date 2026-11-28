@@ -44,7 +44,7 @@ export function App() {
     '  - uses: actions/checkout@v7',
     '  - id: tests',
     '    run: npm test',
-    '  - uses: raunaksahahere/flakeprint@v0',
+    '  - uses: flakeprint/action@v0',
     '    if: ${{ !cancelled() }}',
     '    with:',
     `      results: "${resultsGlob || '**/junit*.xml'}"`,
@@ -166,15 +166,6 @@ export function App() {
               aria-label="Search sample findings"
             />
           </div>
-
-          <a
-            className="repo-chip"
-            href="https://github.com/raunaksahahere/flakeprint"
-            target="_blank"
-            rel="noreferrer"
-          >
-            <span>raunaksahahere/flakeprint</span>
-          </a>
         </div>
 
         <div className="greeting-row">
@@ -476,49 +467,49 @@ export function App() {
 
       {/* Right Statistics & Activity Rail */}
       <aside className="right-rail">
-        <div className="right-tabs">
-          <button type="button" className="right-tab" onClick={() => setView('rules')}>
-            Rules
-          </button>
-          <button type="button" className="right-tab" onClick={() => setView('inputs')}>
-            Inputs 14
-          </button>
-          <button type="button" className="right-tab active" onClick={() => setView('home')}>
-            Statistics
-          </button>
+        <div className="stat-card lime" tabIndex={0}>
+          <div className="stat-card-top">
+            <div className="stat-left">
+              <svg width="46" height="30" viewBox="0 0 46 30" fill="none" aria-hidden="true">
+                <path
+                  d="M2 22L9 8L17 20L25 10L33 24L43 6"
+                  stroke="#161a1d"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              <div>
+                <div className="stat-label">Healthy rate</div>
+                <div className="stat-sub tabular">89% (42/47)</div>
+              </div>
+            </div>
+            <span className="stat-delta tabular">+3%</span>
+          </div>
+          <div className="stat-expand">
+            <div className="stat-big-value tabular">89.4%</div>
+            <div className="stat-detail-note">42 healthy tests · 5 flagged on commit</div>
+          </div>
         </div>
 
-        <div className="stat-card lime">
-          <div className="stat-left">
-            <svg width="46" height="30" viewBox="0 0 46 30" fill="none" aria-hidden="true">
-              <path
-                d="M2 22L9 8L17 20L25 10L33 24L43 6"
-                stroke="#161a1d"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-            <div>
-              <div className="stat-label">Healthy rate</div>
-              <div className="stat-sub tabular">89% (42/47)</div>
+        <div className="stat-card pink" tabIndex={0}>
+          <div className="stat-card-top">
+            <div className="stat-left">
+              <svg width="46" height="46" viewBox="0 0 46 46" fill="none" aria-hidden="true">
+                <circle cx="23" cy="23" r="17" stroke="rgba(255,255,255,0.16)" strokeWidth="6" strokeDasharray="3 3" />
+                <circle cx="23" cy="23" r="17" stroke="#ffffff" strokeWidth="6" strokeDasharray="44 64" strokeLinecap="butt" />
+              </svg>
+              <div>
+                <div className="stat-label">Recovery streak</div>
+                <div className="stat-sub tabular">40% (2/5 runs)</div>
+              </div>
             </div>
+            <span className="stat-delta tabular">+7%</span>
           </div>
-          <span className="stat-delta tabular">+3%</span>
-        </div>
-
-        <div className="stat-card pink">
-          <div className="stat-left">
-            <svg width="46" height="46" viewBox="0 0 46 46" fill="none" aria-hidden="true">
-              <circle cx="23" cy="23" r="17" stroke="rgba(255,255,255,0.16)" strokeWidth="6" strokeDasharray="3 3" />
-              <circle cx="23" cy="23" r="17" stroke="#ffffff" strokeWidth="6" strokeDasharray="44 64" strokeLinecap="butt" />
-            </svg>
-            <div>
-              <div className="stat-label">Recovery streak</div>
-              <div className="stat-sub tabular">40% (2/5 runs)</div>
-            </div>
+          <div className="stat-expand">
+            <div className="stat-big-value tabular">2 / 5 runs</div>
+            <div className="stat-detail-note">3 more consecutive passes needed for healthy</div>
           </div>
-          <span className="stat-delta tabular">+7%</span>
         </div>
 
         <div className="activity-box">
