@@ -9,3 +9,5 @@ export type { BuildResultsOptions } from './record.ts';
 export { shardPath, parseShardPath, encodeShard, decodeShard } from './shard.ts';
 export { analyze, dedupeShards, compareAttempts, clusterFingerprints } from './classify.ts';
 export { canonicalJson, shortHash, sha256Hex } from './hash.ts';
+export { COMMENT_MARKER, reviewLabel, renderPrComment, statusDecision, mdInline, mdFence } from './comment.ts';
+export type { ReviewLabel, CommentOptions, StatusPolicy, StatusDecision } from './comment.ts';

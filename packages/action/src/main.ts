@@ -6,6 +6,8 @@ import {
   DETECTOR_VERSION,
   analyze,
   buildResults,
+  renderPrComment,
+  statusDecision,
   countResults,
   encodeShard,
   jobKey,
@@ -13,10 +15,12 @@ import {
   settingsKey,
   shardPath,
 } from '@flakeprint/core';
-import type { AnalysisReport, AttemptRecord, AttemptShard, ParsedReport } from '@flakeprint/core';
+import type { AnalysisReport, AttemptRecord, AttemptShard, ParsedReport, StatusPolicy } from '@flakeprint/core';
 import { buildSettings, parseTestOutcome, readContext, resolveJobUrl, runLinks } from './context.ts';
 import { HistoryStore, ReadOnlyError } from './history.ts';
 import { renderSummary } from './summary.ts';
+import { Api } from './api.ts';
+import { setCommitStatus, upsertStickyComment } from './pr.ts';
 
 const MAX_REPORT_BYTES = 50 * 1024 * 1024;
 
@@ -177,6 +181,9 @@ export async function run(): Promise<void> {
       core.warning(`${f.name}: ${f.explanation}`, { title: `Flakeprint: confirmed flaky (${f.pattern})`, ...(f.file ? { file: f.file } : {}) });
     }
   }
+  // 3b. Pull-request comment (sticky, edited in place), preview file and commit status.
+  await prIntegration({ ctx, token, report, warn });
+
   const summary = renderSummary({ ...(report ? { report } : {}), attempt, shardPath: path, writeStatus, dataBranch, reportFiles, warnings });
   if (process.env.GITHUB_STEP_SUMMARY) await core.summary.addRaw(summary).write();
   else core.info(summary);
@@ -184,6 +191,46 @@ export async function run(): Promise<void> {
   // 4. Keep the real test exit status. Flakeprint never turns a failed test step green.
   if (testOutcome === 'failure' && failOnTestFailure) {
     core.setFailed(`The test step failed (test-outcome=failure). Flakeprint keeps that result; see the job summary for which failures are flaky.`);
+  }
+}
+
+function choice<T extends string>(name: string, allowed: readonly T[], def: T): T {
+  const v = (core.getInput(name).trim().toLowerCase() || def) as T;
+  if (!allowed.includes(v)) throw new Error(`input "${name}" must be one of ${allowed.join(', ')}, got "${v}"`);
+  return v;
+}
+
+async function prIntegration(o: { ctx: ReturnType<typeof readContext>; token: string; report: AnalysisReport | undefined; warn: (m: string) => void }) {
+  const { ctx, token, report, warn } = o;
+  const commentMode = choice('pr-comment', ['auto', 'always', 'off'] as const, 'auto');
+  const policy = choice<StatusPolicy>('status-check', ['off', 'warn', 'block'] as const, 'off');
+  const previewPath = core.getInput('comment-preview').trim();
+  const body = report ? renderPrComment(report) : undefined;
+  if (body && previewPath) {
+    await writeFile(previewPath, body);
+    core.setOutput('comment-preview', previewPath);
+    core.info(`PR comment preview written to ${previewPath}`);
+  }
+  const api = token ? new Api({ apiUrl: ctx.apiUrl, token }) : undefined;
+  if (api && body && ctx.prNumber !== undefined && commentMode !== 'off' && !ctx.isForkPr && !boolInput('dry-run', false)) {
+    // `auto` posts only when there is something to say, or when a comment already exists to update.
+    {
+      try {
+        const r = await upsertStickyComment(api, ctx.repo, ctx.prNumber, body, commentMode === 'auto' && report!.findings.length === 0);
+        core.info(`PR comment ${r.action}${r.id ? ` (#${r.id})` : ''}`);
+      } catch (e) {
+        warn(`Could not write the PR comment (grant "pull-requests: write" to enable it): ${(e as Error).message}`);
+      }
+    }
+  }
+  const decision = statusDecision(report, policy);
+  if (api && decision && !boolInput('dry-run', false)) {
+    try {
+      await setCommitStatus(api, ctx.repo, ctx.headSha ?? ctx.sha, decision, `${ctx.serverUrl}/${ctx.repo}/actions/runs/${ctx.runId}/attempts/${ctx.runAttempt}`);
+      core.info(`Commit status flakeprint=${decision.state}: ${decision.description}`);
+    } catch (e) {
+      warn(`Could not set the commit status (grant "statuses: write" to enable it): ${(e as Error).message}`);
+    }
   }
 }
 

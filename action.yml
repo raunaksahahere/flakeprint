@@ -52,6 +52,15 @@ inputs:
   report-path:
     description: Where to write the JSON report (default $RUNNER_TEMP/flakeprint-report.json).
     default: ""
+  pr-comment:
+    description: "auto | always | off. One sticky comment per pull request, edited in place. `auto` creates it only when there are findings (and keeps updating it once it exists). Needs `pull-requests: write`."
+    default: auto
+  status-check:
+    description: "off | warn | block. Posts a `flakeprint` commit status. `block` fails it only on regressions (new or consistent failures), never on flaky tests, and never when Flakeprint itself could not analyse. Needs `statuses: write`."
+    default: "off"
+  comment-preview:
+    description: Write the PR comment Markdown to this path (works on any event, including dry-run).
+    default: ""
 outputs:
   report-path:
     description: Path of the JSON report.
@@ -71,6 +80,8 @@ outputs:
     description: First-time failures (not called flaky).
   broken:
     description: Tests failing consistently.
+  comment-preview:
+    description: Path of the PR comment preview, when requested.
 runs:
   using: node24
   main: packages/action/dist/index.js

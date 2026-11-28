@@ -2,7 +2,9 @@
  * End-to-end: runs the *bundled* action (dist/index.js) the way the runner does, against a local
  * bare git remote standing in for GitHub, using the real deterministic demo test suite.
  */
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -16,6 +18,8 @@ const SHA = 'c0ffee0000000000000000000000000000000001';
 beforeAll(() => {
   execFileSync('node', ['build.mjs'], { cwd: ACTION_DIR, stdio: 'ignore' });
 });
+
+let lastEnv: Record<string, string> | undefined;
 
 interface RunResult {
   code: number;
@@ -38,7 +42,27 @@ function runDemoTests(ws: string, attempt: number): number {
   return r.status ?? 1;
 }
 
-function runAction(opts: { ws: string; remote: string; runId?: string; attempt: number; inputs?: Record<string, string>; env?: Record<string, string> }): RunResult {
+type ActionOpts = { ws: string; remote: string; runId?: string; attempt: number; inputs?: Record<string, string>; env?: Record<string, string>; result?: { status: number | null; stdout: string; stderr: string } };
+
+/** Async variant (the runner process must not block an in-process mock API server). */
+async function runActionAsync(opts: ActionOpts): Promise<RunResult> {
+  let captured: Record<string, string> = {};
+  // Build env/files exactly like runAction, but spawn asynchronously.
+  const fake = { status: 0, stdout: '', stderr: '' };
+  const probe = runAction({ ...opts, result: fake, env: { ...opts.env, __FP_CAPTURE: '1' } }) as RunResult & { _env?: Record<string, string> };
+  captured = (probe as any)._env;
+  const r = await new Promise<{ status: number | null; stdout: string; stderr: string }>((resolveP) => {
+    const p = spawn('node', [DIST], { cwd: opts.ws, env: captured });
+    let out = '';
+    let err = '';
+    p.stdout.on('data', (d) => (out += d));
+    p.stderr.on('data', (d) => (err += d));
+    p.on('close', (status) => resolveP({ status, stdout: out, stderr: err }));
+  });
+  return collect(r, captured.GITHUB_OUTPUT!, captured.GITHUB_STEP_SUMMARY!);
+}
+
+function runAction(opts: ActionOpts): RunResult {
   const temp = tmp('fp-runner-temp-');
   const summaryFile = join(temp, 'summary.md');
   const outputFile = join(temp, 'output.txt');
@@ -69,13 +93,19 @@ function runAction(opts: { ws: string; remote: string; runId?: string; attempt: 
     ...opts.env,
   };
   for (const [k, v] of Object.entries(inputs)) env[`INPUT_${k.toUpperCase()}`] = v;
-  const r = spawnSync('node', [DIST], { cwd: opts.ws, env, encoding: 'utf8' });
+  lastEnv = opts.env?.__FP_CAPTURE ? env : undefined;
+  const r = opts.result ?? spawnSync('node', [DIST], { cwd: opts.ws, env, encoding: 'utf8' });
+  return collect(r, outputFile, summaryFile);
+}
+
+function collect(r: { status: number | null; stdout: string; stderr: string }, outputFile: string, summaryFile: string): RunResult {
   const outputs: Record<string, string> = {};
   const raw = readFileSync(outputFile, 'utf8');
   // GITHUB_OUTPUT heredoc format: name<<DELIM\nvalue\nDELIM
   for (const m of raw.matchAll(/^([\w-]+)<<(\S+)\n([\s\S]*?)\n\2$/gm)) outputs[m[1]!] = m[3]!;
   const reportPath = outputs['report-path'];
   return {
+    ...(lastEnv ? { _env: lastEnv } : {}),
     code: r.status ?? 1,
     stdout: r.stdout + r.stderr,
     summary: readFileSync(summaryFile, 'utf8'),
@@ -185,4 +215,71 @@ describe('bundled action, deterministic demo', () => {
     expect(r.outputs['tests']).toBe('0');
     expect(remoteFiles(remote.path)).toHaveLength(1);
   });
+});
+
+describe('pull request integration', () => {
+  it('posts one sticky comment, then edits it in place; posts the commit status on the PR head sha; writes a preview', async () => {
+    const calls: Array<{ method: string; url: string; body: any }> = [];
+    const comments: Array<{ id: number; body: string }> = [];
+    const server = createServer((req, res) => {
+      let data = '';
+      req.on('data', (c) => (data += c));
+      req.on('end', () => {
+        const body = data ? JSON.parse(data) : undefined;
+        calls.push({ method: req.method!, url: req.url!, body });
+        res.setHeader('content-type', 'application/json');
+        if (req.method === 'GET' && req.url!.startsWith('/repos/acme/shop/issues/5/comments')) return res.end(JSON.stringify(comments));
+        if (req.method === 'POST' && req.url === '/repos/acme/shop/issues/5/comments') {
+          comments.push({ id: 77, body: body.body });
+          res.statusCode = 201;
+          return res.end(JSON.stringify({ id: 77 }));
+        }
+        if (req.method === 'PATCH' && req.url === '/repos/acme/shop/issues/comments/77') {
+          comments[0]!.body = body.body;
+          return res.end('{}');
+        }
+        if (req.method === 'POST' && req.url!.startsWith('/repos/acme/shop/statuses/')) return res.end('{}');
+        res.statusCode = 404;
+        res.end('{"message":"not found"}');
+      });
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    const api = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      const remote = bareRemote();
+      const event = (ws: string) => {
+        const p = join(ws, 'event.json');
+        writeFileSync(p, JSON.stringify({ pull_request: { number: 5, head: { sha: 'feedface'.repeat(5), repo: { full_name: 'acme/shop' } }, base: { ref: 'main' } } }));
+        return p;
+      };
+      const ws1 = tmp('fp-ws-');
+      runDemoTests(ws1, 1);
+      const preview = join(ws1, 'comment.md');
+      const prEnv = (ws: string) => ({ GITHUB_EVENT_NAME: 'pull_request', GITHUB_EVENT_PATH: event(ws), GITHUB_API_URL: api });
+      const a1 = await runActionAsync({ ws: ws1, remote: remote.url, attempt: 1, inputs: { 'test-outcome': 'failure', 'status-check': 'block', 'comment-preview': preview }, env: prEnv(ws1) });
+      expect(a1.code, a1.stdout).toBe(1);
+      expect(comments).toHaveLength(1);
+      expect(comments[0]!.body).toContain('<!-- flakeprint:sticky-comment v1 -->');
+      expect(comments[0]!.body).toContain('Regressions');
+      expect(readFileSync(preview, 'utf8')).toContain('## Flakeprint');
+      const st1 = calls.find((c) => c.url.startsWith('/repos/acme/shop/statuses/'))!;
+      expect(st1.url).toBe(`/repos/acme/shop/statuses/${'feedface'.repeat(5)}`);
+      expect(st1.body.state).toBe('failure'); // new failures are regressions until proven flaky
+
+      const ws2 = tmp('fp-ws-');
+      runDemoTests(ws2, 2);
+      calls.length = 0;
+      const a2 = await runActionAsync({ ws: ws2, remote: remote.url, attempt: 2, inputs: { 'test-outcome': 'failure', 'status-check': 'block' }, env: prEnv(ws2) });
+      expect(a2.code, a2.stdout).toBe(1);
+      expect(comments).toHaveLength(1); // edited, not re-posted
+      expect(calls.some((c) => c.method === 'PATCH')).toBe(true);
+      expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/comments'))).toBe(false);
+      expect(comments[0]!.body).toContain('New flaky tests');
+      expect(comments[0]!.body).toContain('demo flaky');
+      // The broken control is still a regression, so `block` still fails.
+      expect(calls.find((c) => c.url.includes('/statuses/'))!.body.state).toBe('failure');
+    } finally {
+      server.close();
+    }
+  }, 60_000);
 });

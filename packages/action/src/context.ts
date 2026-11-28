@@ -11,6 +11,12 @@ export interface RunContext {
   prNumber?: number;
   /** Pull request whose head repository differs from the base repository. */
   isForkPr: boolean;
+  /** Head commit of the pull request (GITHUB_SHA is the merge commit on pull_request events). */
+  headSha?: string;
+  /** Base branch of a pull request or merge-queue group. */
+  baseRef?: string;
+  /** Pull request numbers in a merge-queue group (merge_group events). */
+  mergeGroupPrs?: number[];
   runId: string;
   runAttempt: number;
   runNumber?: number;
@@ -40,16 +46,27 @@ export function readContext(): RunContext {
   const event = env('GITHUB_EVENT_NAME', 'unknown');
   let prNumber: number | undefined;
   let isForkPr = false;
+  let headSha: string | undefined;
+  let baseRef: string | undefined;
+  let mergeGroupPrs: number[] | undefined;
   const eventPath = process.env.GITHUB_EVENT_PATH;
   if (eventPath) {
     try {
       const payload = JSON.parse(readFileSync(eventPath, 'utf8')) as {
-        pull_request?: { number?: number; head?: { repo?: { full_name?: string } | null } };
+        pull_request?: { number?: number; head?: { sha?: string; repo?: { full_name?: string } | null }; base?: { ref?: string } };
+        merge_group?: { head_sha?: string; base_ref?: string; head_ref?: string };
       };
       if (payload.pull_request) {
         prNumber = payload.pull_request.number;
         const head = payload.pull_request.head?.repo?.full_name;
         isForkPr = !head || head.toLowerCase() !== repo.toLowerCase();
+        headSha = payload.pull_request.head?.sha;
+        baseRef = payload.pull_request.base?.ref;
+      }
+      if (payload.merge_group) {
+        baseRef = payload.merge_group.base_ref?.replace(/^refs\/heads\//, '');
+        // gh-readonly-queue/main/pr-123-<sha> → [123]
+        mergeGroupPrs = [...(payload.merge_group.head_ref ?? '').matchAll(/pr-(\d+)-/g)].map((m) => Number(m[1]));
       }
     } catch {
       // Unreadable event payload: treat as non-PR.
@@ -73,6 +90,9 @@ export function readContext(): RunContext {
     temp: env('RUNNER_TEMP', '/tmp'),
   };
   if (prNumber !== undefined) ctx.prNumber = prNumber;
+  if (headSha) ctx.headSha = headSha;
+  if (baseRef) ctx.baseRef = baseRef;
+  if (mergeGroupPrs?.length) ctx.mergeGroupPrs = mergeGroupPrs;
   const runNumber = process.env.GITHUB_RUN_NUMBER;
   if (runNumber) ctx.runNumber = Number(runNumber);
   if (process.env.RUNNER_NAME) ctx.runnerName = process.env.RUNNER_NAME;

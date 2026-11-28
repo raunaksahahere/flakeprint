@@ -27206,6 +27206,116 @@ function clusterFingerprints(shards, threshold) {
   return list.sort((a, b) => b.occurrences - a.occurrences || a.fingerprint.localeCompare(b.fingerprint));
 }
 
+// ../core/src/comment.ts
+var COMMENT_MARKER = "<!-- flakeprint:sticky-comment v1 -->";
+function reviewLabel(f) {
+  if (f.state === "confirmed-flaky" || f.state === "suspected-flaky") return f.history.priorFailures > 0 ? "known flake" : "new flake";
+  if (f.state === "recovering") return "recovery";
+  return "regression";
+}
+var LABEL_ORDER = ["regression", "new flake", "known flake", "recovery"];
+var LABEL_TITLE = {
+  regression: "\u{1F534} Regressions (new or consistent failures, not flaky)",
+  "new flake": "\u{1F7E0} New flaky tests",
+  "known flake": "\u{1F7E1} Known flaky tests",
+  recovery: "\u{1F535} Recovering"
+};
+function mdInline(s) {
+  return s.replace(/[\r\n]+/g, " ").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\|/g, "\\|").replace(/([`*_[\]#!@])/g, "\\$1");
+}
+function mdFence(s, lang = "text") {
+  const longest = Math.max(2, ...[...s.matchAll(/`+/g)].map((m) => m[0].length));
+  const f = "`".repeat(longest + 1);
+  return `${f}${lang}
+${s.replace(/\r/g, "")}
+${f}`;
+}
+var icon = (o) => o === "passed" ? "\u2705" : o === "failed" || o === "error" ? "\u274C" : o === "skipped" ? "\u23ED\uFE0F" : "\u2754";
+function link(e) {
+  return `[${icon(e.outcome)} run ${e.runId} #${e.runAttempt}](${e.links.job ?? e.links.attempt})`;
+}
+function findingBlock(f) {
+  const out = [];
+  const failed = f.evidence.filter((e) => e.outcome === "failed" || e.outcome === "error");
+  const passed = f.evidence.filter((e) => e.outcome === "passed");
+  out.push(`<details><summary><code>${mdInline(f.name).replace(/\\`/g, "'")}</code> \u2014 ${f.state} \xB7 ${f.pattern}${f.fingerprintChanged ? " \xB7 \u26A0\uFE0F fingerprint changed" : ""}</summary>`);
+  out.push("");
+  out.push(mdInline(f.explanation));
+  out.push("");
+  out.push(`| | |`);
+  out.push(`|---|---|`);
+  out.push(`| File | ${mdInline(f.file || "\u2014")} |`);
+  out.push(`| Commit | \`${f.sha.slice(0, 7)}\` |`);
+  out.push(`| Confidence | ${f.confidence} |`);
+  out.push(`| Fingerprint | ${f.fingerprints.map((x) => `\`${x}\``).join(" ") || "\u2014"} |`);
+  out.push(`| Failed in | ${failed.map(link).join(" \xB7 ") || "\u2014"} |`);
+  out.push(`| Passed in | ${passed.map(link).join(" \xB7 ") || "\u2014"} |`);
+  if (f.history.priorFailures) out.push(`| History | ${f.history.priorFailures} earlier failure(s), ${f.history.priorPasses} earlier pass(es) with these settings |`);
+  out.push(`| Test ID | \`${f.testId.replace(/`/g, "'")}\` |`);
+  const msg = failed.find((e) => e.message)?.message;
+  if (msg) {
+    out.push("");
+    out.push(mdFence(msg.slice(0, 500)));
+  }
+  out.push("");
+  out.push("</details>");
+  return out.join("\n");
+}
+function renderPrComment(report, opts = {}) {
+  const max = opts.maxFindings ?? 30;
+  const groups = /* @__PURE__ */ new Map();
+  for (const f of report.findings) {
+    const l = reviewLabel(f);
+    groups.set(l, [...groups.get(l) ?? [], f]);
+  }
+  const c = report.counts;
+  const out = [COMMENT_MARKER, "## Flakeprint", ""];
+  const head = `Commit \`${report.sha.slice(0, 7)}\` \xB7 ${c.tests} tests across ${c.executions} recorded job attempt(s)`;
+  out.push(head);
+  out.push("");
+  if (!report.findings.length) {
+    out.push("\u2705 No flaky, broken or new failures on this commit.");
+  } else {
+    const parts = LABEL_ORDER.filter((l) => groups.has(l)).map((l) => `**${groups.get(l).length}** ${l}${groups.get(l).length === 1 ? "" : "s"}`);
+    out.push(parts.join(" \xB7 "));
+    out.push("");
+    out.push("Flaky means the same test failed and passed on this exact commit with identical settings. Regressions are not flaky.");
+    let shown = 0;
+    for (const l of LABEL_ORDER) {
+      const list = groups.get(l);
+      if (!list) continue;
+      out.push("");
+      out.push(`### ${LABEL_TITLE[l]}`);
+      out.push("");
+      for (const f of list) {
+        if (shown >= max) break;
+        out.push(findingBlock(f));
+        out.push("");
+        shown++;
+      }
+    }
+    if (report.findings.length > max) out.push(`\u2026and ${report.findings.length - max} more. See the job summary or JSON report.`);
+  }
+  for (const s of opts.extraSections ?? []) {
+    out.push("");
+    out.push(s);
+  }
+  out.push("");
+  const runs = [...new Map(report.inputs.map((i) => [`${i.runId}#${i.runAttempt}`, i])).values()].map((i) => `[${i.runId} #${i.runAttempt}](${i.links.attempt})`);
+  out.push(`<sub>Updated ${report.generatedAt} \xB7 runs ${runs.join(", ") || "\u2014"} \xB7 ${report.detectorVersion}${opts.dashboardUrl ? ` \xB7 [dashboard](${opts.dashboardUrl})` : ""}</sub>`);
+  return out.join("\n") + "\n";
+}
+function statusDecision(report, policy) {
+  if (policy === "off") return void 0;
+  if (!report) return { state: "success", description: "Flakeprint could not analyse this commit; not blocking." };
+  const c = report.counts;
+  const regressions = c["new-failure"] + c.broken;
+  const flaky = c["confirmed-flaky"] + c["suspected-flaky"];
+  const desc = `${regressions} regression(s), ${flaky} flaky, ${c.recovering} recovering of ${c.tests} tests`;
+  if (policy === "block" && regressions > 0) return { state: "failure", description: desc };
+  return { state: "success", description: desc };
+}
+
 // src/context.ts
 import { readFileSync } from "node:fs";
 function env(name, fallback) {
@@ -27223,6 +27333,9 @@ function readContext() {
   const event = env("GITHUB_EVENT_NAME", "unknown");
   let prNumber;
   let isForkPr = false;
+  let headSha;
+  let baseRef;
+  let mergeGroupPrs;
   const eventPath = process.env.GITHUB_EVENT_PATH;
   if (eventPath) {
     try {
@@ -27231,6 +27344,12 @@ function readContext() {
         prNumber = payload.pull_request.number;
         const head = payload.pull_request.head?.repo?.full_name;
         isForkPr = !head || head.toLowerCase() !== repo.toLowerCase();
+        headSha = payload.pull_request.head?.sha;
+        baseRef = payload.pull_request.base?.ref;
+      }
+      if (payload.merge_group) {
+        baseRef = payload.merge_group.base_ref?.replace(/^refs\/heads\//, "");
+        mergeGroupPrs = [...(payload.merge_group.head_ref ?? "").matchAll(/pr-(\d+)-/g)].map((m) => Number(m[1]));
       }
     } catch {
     }
@@ -27253,6 +27372,9 @@ function readContext() {
     temp: env("RUNNER_TEMP", "/tmp")
   };
   if (prNumber !== void 0) ctx.prNumber = prNumber;
+  if (headSha) ctx.headSha = headSha;
+  if (baseRef) ctx.baseRef = baseRef;
+  if (mergeGroupPrs?.length) ctx.mergeGroupPrs = mergeGroupPrs;
   const runNumber = process.env.GITHUB_RUN_NUMBER;
   if (runNumber) ctx.runNumber = Number(runNumber);
   if (process.env.RUNNER_NAME) ctx.runnerName = process.env.RUNNER_NAME;
@@ -27500,9 +27622,9 @@ function fence(s) {
 ${s.replace(/\r/g, "")}
 ${f}`;
 }
-var icon = (o) => o === "passed" ? "\u2705" : o === "failed" || o === "error" ? "\u274C" : o === "skipped" ? "\u23ED\uFE0F" : "\u2754";
+var icon2 = (o) => o === "passed" ? "\u2705" : o === "failed" || o === "error" ? "\u274C" : o === "skipped" ? "\u23ED\uFE0F" : "\u2754";
 function evidenceLinks(f) {
-  return f.evidence.map((e) => `${icon(e.outcome)} [run ${e.runId} #${e.runAttempt}](${e.links.job ?? e.links.attempt})`).join(" \xB7 ");
+  return f.evidence.map((e) => `${icon2(e.outcome)} [run ${e.runId} #${e.runAttempt}](${e.links.job ?? e.links.attempt})`).join(" \xB7 ");
 }
 function renderSummary(i) {
   const a = i.attempt;
@@ -27569,6 +27691,89 @@ function renderSummary(i) {
     out.push("</details>");
   }
   return out.join("\n") + "\n";
+}
+
+// src/api.ts
+var ApiError = class extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+  status;
+  name = "ApiError";
+};
+var Api = class {
+  constructor(o) {
+    this.o = o;
+  }
+  o;
+  async request(method, path6, body) {
+    const f = this.o.fetchImpl ?? fetch;
+    const sleep = this.o.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+    const max = this.o.maxRetries ?? 3;
+    for (let attempt = 0; ; attempt++) {
+      const res = await f(`${this.o.apiUrl}${path6}`, {
+        method,
+        headers: {
+          authorization: `Bearer ${this.o.token}`,
+          accept: "application/vnd.github+json",
+          "x-github-api-version": "2022-11-28",
+          "user-agent": "flakeprint-action",
+          ...body !== void 0 ? { "content-type": "application/json" } : {}
+        },
+        ...body !== void 0 ? { body: JSON.stringify(body) } : {},
+        signal: AbortSignal.timeout(2e4)
+      });
+      if (res.ok) return res.status === 204 ? void 0 : await res.json();
+      const delay = retryDelay(res, attempt);
+      if (delay !== void 0 && attempt < max) {
+        await sleep(delay);
+        continue;
+      }
+      const msg = (await res.json().catch(() => ({}))).message ?? res.statusText;
+      throw new ApiError(res.status, `GitHub API ${method} ${path6} \u2192 ${res.status}: ${msg}`);
+    }
+  }
+};
+function retryDelay(res, attempt) {
+  const h = res.headers;
+  const cap = 6e4;
+  if (res.status === 429 || res.status === 403 && (h.get("retry-after") || h.get("x-ratelimit-remaining") === "0")) {
+    const ra = Number(h.get("retry-after"));
+    if (Number.isFinite(ra) && ra > 0) return Math.min(cap, ra * 1e3);
+    const reset = Number(h.get("x-ratelimit-reset"));
+    if (Number.isFinite(reset) && reset > 0) return Math.min(cap, Math.max(1e3, reset * 1e3 - Date.now()));
+    return Math.min(cap, 1e3 * 2 ** attempt);
+  }
+  if (res.status >= 500) return Math.min(cap, 500 * 2 ** attempt);
+  return void 0;
+}
+
+// src/pr.ts
+async function upsertStickyComment(api, repo, prNumber, body, onlyIfExists = false) {
+  if (!body.startsWith(COMMENT_MARKER)) throw new Error("comment body must start with the Flakeprint marker");
+  let existing;
+  for (let page = 1; page <= 10 && !existing; page++) {
+    const list = await api.request("GET", `/repos/${repo}/issues/${prNumber}/comments?per_page=100&page=${page}`);
+    existing = list.find((c) => c.body?.startsWith(COMMENT_MARKER));
+    if (list.length < 100) break;
+  }
+  if (existing) {
+    if (existing.body === body) return { action: "unchanged", id: existing.id };
+    await api.request("PATCH", `/repos/${repo}/issues/comments/${existing.id}`, { body });
+    return { action: "updated", id: existing.id };
+  }
+  if (onlyIfExists) return { action: "skipped" };
+  const created = await api.request("POST", `/repos/${repo}/issues/${prNumber}/comments`, { body });
+  return { action: "created", id: created.id };
+}
+async function setCommitStatus(api, repo, sha, d, targetUrl, context = "flakeprint") {
+  await api.request("POST", `/repos/${repo}/statuses/${sha}`, {
+    state: d.state,
+    description: d.description.slice(0, 140),
+    target_url: targetUrl,
+    context
+  });
 }
 
 // src/main.ts
@@ -27716,11 +27921,49 @@ async function run() {
       warning(`${f.name}: ${f.explanation}`, { title: `Flakeprint: confirmed flaky (${f.pattern})`, ...f.file ? { file: f.file } : {} });
     }
   }
+  await prIntegration({ ctx, token, report, warn });
   const summary2 = renderSummary({ ...report ? { report } : {}, attempt, shardPath: path6, writeStatus, dataBranch, reportFiles, warnings });
   if (process.env.GITHUB_STEP_SUMMARY) await summary.addRaw(summary2).write();
   else info(summary2);
   if (testOutcome === "failure" && failOnTestFailure) {
     setFailed(`The test step failed (test-outcome=failure). Flakeprint keeps that result; see the job summary for which failures are flaky.`);
+  }
+}
+function choice(name, allowed, def) {
+  const v = getInput(name).trim().toLowerCase() || def;
+  if (!allowed.includes(v)) throw new Error(`input "${name}" must be one of ${allowed.join(", ")}, got "${v}"`);
+  return v;
+}
+async function prIntegration(o) {
+  const { ctx, token, report, warn } = o;
+  const commentMode = choice("pr-comment", ["auto", "always", "off"], "auto");
+  const policy = choice("status-check", ["off", "warn", "block"], "off");
+  const previewPath = getInput("comment-preview").trim();
+  const body = report ? renderPrComment(report) : void 0;
+  if (body && previewPath) {
+    await writeFile3(previewPath, body);
+    setOutput("comment-preview", previewPath);
+    info(`PR comment preview written to ${previewPath}`);
+  }
+  const api = token ? new Api({ apiUrl: ctx.apiUrl, token }) : void 0;
+  if (api && body && ctx.prNumber !== void 0 && commentMode !== "off" && !ctx.isForkPr && !boolInput("dry-run", false)) {
+    {
+      try {
+        const r = await upsertStickyComment(api, ctx.repo, ctx.prNumber, body, commentMode === "auto" && report.findings.length === 0);
+        info(`PR comment ${r.action}${r.id ? ` (#${r.id})` : ""}`);
+      } catch (e) {
+        warn(`Could not write the PR comment (grant "pull-requests: write" to enable it): ${e.message}`);
+      }
+    }
+  }
+  const decision = statusDecision(report, policy);
+  if (api && decision && !boolInput("dry-run", false)) {
+    try {
+      await setCommitStatus(api, ctx.repo, ctx.headSha ?? ctx.sha, decision, `${ctx.serverUrl}/${ctx.repo}/actions/runs/${ctx.runId}/attempts/${ctx.runAttempt}`);
+      info(`Commit status flakeprint=${decision.state}: ${decision.description}`);
+    } catch (e) {
+      warn(`Could not set the commit status (grant "statuses: write" to enable it): ${e.message}`);
+    }
   }
 }
 run().catch((e) => {
