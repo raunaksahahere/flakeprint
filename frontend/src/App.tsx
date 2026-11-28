@@ -14,6 +14,8 @@ const ATTEMPT_DAYS = [
 export function App() {
   const [view, setView] = useState<MainView>('home');
   const [openedProjectId, setOpenedProjectId] = useState<string | null>(null);
+  const [projMenuOpen, setProjMenuOpen] = useState(false);
+  const [projFilterFlakyOnly, setProjFilterFlakyOnly] = useState(false);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | FlakeState>('all');
   const [expandedId, setExpandedId] = useState<FlakeState | null>('confirmed-flaky');
@@ -26,6 +28,10 @@ export function App() {
   const [copied, setCopied] = useState(false);
 
   const activeProject = PROJECTS.find((p) => p.id === openedProjectId) ?? PROJECTS[0];
+
+  const sidebarProjects = projFilterFlakyOnly
+    ? PROJECTS.filter((p) => p.confirmedFlaky > 0 || p.broken > 0)
+    : PROJECTS;
 
   const filteredProjects = PROJECTS.filter((p) => {
     const q = search.trim().toLowerCase();
@@ -301,28 +307,71 @@ export function App() {
           </nav>
 
           <div className="spaces-block">
-            <div className="spaces-head">
-              <span>Projects</span>
-              <span>{PROJECTS.length}</span>
-            </div>
-            <div className="space-highlight">
-              <span>{activeProject.name}</span>
-              <span>^</span>
-            </div>
-            <div className="space-sub">
-              <span className="dot" style={{ background: '#ccff00' }} />
-              <span>unit</span>
-            </div>
-            <div className="space-sub">
-              <span className="dot" style={{ background: '#d6335c' }} />
-              <span>e2e</span>
-            </div>
-            <div className="space-sub">
-              <span className="dot" style={{ background: '#d6335c' }} />
-              <span>acceptance</span>
-            </div>
-            <div className="space-sub" style={{ paddingLeft: '14px', marginTop: '6px' }}>
-              <span>flakeprint-data</span>
+            <button
+              type="button"
+              className="spaces-collapsed-btn"
+              title="Projects"
+              aria-label="Projects"
+            >
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path
+                  d="M2 4.5C2 3.67 2.67 3 3.5 3H6.2L7.6 4.5H12.5C13.33 4.5 14 5.17 14 6V11.5C14 12.33 13.33 13 12.5 13H3.5C2.67 13 2 12.33 2 11.5V4.5Z"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+
+            <div className="spaces-expanded">
+              <div className="spaces-head">
+                <span>Projects</span>
+                <span>{sidebarProjects.length}</span>
+              </div>
+              <div className="proj-controls-row">
+                <button
+                  type="button"
+                  className="proj-dropdown-btn"
+                  onClick={() => setProjMenuOpen((o) => !o)}
+                  aria-expanded={projMenuOpen}
+                >
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {openedProjectId ? activeProject.name : 'Select project'}
+                  </span>
+                  <span>{projMenuOpen ? '⌃' : '⌄'}</span>
+                </button>
+                <button
+                  type="button"
+                  className={`proj-filter-btn${projFilterFlakyOnly ? ' active' : ''}`}
+                  onClick={() => setProjFilterFlakyOnly((f) => !f)}
+                  title={projFilterFlakyOnly ? 'Showing projects with issues' : 'Filter: only projects with flakes/broken'}
+                  aria-label="Filter projects"
+                >
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path d="M2 4H14M4.5 8H11.5M6.5 12H9.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                  </svg>
+                </button>
+              </div>
+
+              {projMenuOpen && (
+                <div className="proj-dropdown-menu" role="listbox" aria-label="Projects list">
+                  {sidebarProjects.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      role="option"
+                      aria-selected={openedProjectId === p.id}
+                      className={`proj-dropdown-item${openedProjectId === p.id ? ' selected' : ''}`}
+                      onClick={() => {
+                        setProjMenuOpen(false);
+                        openProjectOverview(p.id);
+                      }}
+                    >
+                      {p.name}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </div>
