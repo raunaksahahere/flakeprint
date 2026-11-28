@@ -158,14 +158,19 @@ describe('bundled action, deterministic demo', () => {
     expect(a2.stdout).toContain('::warning title=Flakeprint%3A confirmed flaky (FAIL→PASS),file=test/demo.test.js::');
 
     const files = remoteFiles(remote.path);
-    expect(files).toHaveLength(2);
-    expect(files.every((f) => f.startsWith(`runs/`) && f.includes(`/${SHA}/9001-`))).toBe(true);
+    const shardsOnBranch = files.filter((f) => f.startsWith('runs/'));
+    expect(shardsOnBranch).toHaveLength(2);
+    expect(shardsOnBranch.every((f) => f.includes(`/${SHA}/9001-`))).toBe(true);
+    // One immutable evidence capsule for the confirmed flaky test.
+    const capsules = files.filter((f) => f.startsWith('capsules/'));
+    expect(capsules).toHaveLength(1);
+    expect(capsules[0]).toMatch(new RegExp(`^capsules/${flaky.idHash}/${SHA.slice(0, 12)}-cap_[0-9a-f]{16}\\.json$`));
 
     // Duplicate delivery of attempt 2 → not recorded twice, same verdict.
     const again = runAction({ ws: ws2, remote: remote.url, attempt: 2, inputs: { 'test-outcome': 'failure' } });
     expect(again.outputs['write-status']).toBe('already recorded (duplicate skipped)');
     expect(again.outputs['confirmed-flaky']).toBe('1');
-    expect(remoteFiles(remote.path)).toHaveLength(2);
+    expect(remoteFiles(remote.path)).toHaveLength(3); // capsule is immutable: not written twice
   }, 60_000);
 
   it('passing tests → exit 0; Flakeprint never fails a green job on its own', () => {
