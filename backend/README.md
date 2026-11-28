@@ -109,8 +109,12 @@ docker run -p 8080:8080 -v flakeprint:/data -e GITHUB_TOKEN=... -e FLAKEPRINT_SE
 ```bash
 curl -s -X POST $URL/api/v1/analyze -H 'content-type: application/json' \
   -d "{\"repo\":\"acme/shop\",\"reports\":[{\"name\":\"junit.xml\",\"content\":$(jq -Rs . < reports/junit.xml)}]}"
+# a failed attempt and its re-run of one commit: add "attempt" so a FAIL→PASS is a same-commit flip
+curl -s -X POST $URL/api/v1/analyze -H 'content-type: application/json' \
+  -d "{\"sha\":\"$(git rev-parse HEAD)\",\"reports\":[{\"name\":\"a1.xml\",\"attempt\":1,\"content\":$(jq -Rs . < a1.xml)},{\"name\":\"a2.xml\",\"attempt\":2,\"content\":$(jq -Rs . < a2.xml)}]}"
 curl -s -X POST $URL/api/v1/repos/acme/shop/stress -d '{"runs":5}'      # command comes from the repo's stress workflow
 curl -s -X POST $URL/api/v1/repos/acme/shop/tests/<idHash>/explain      # "aiStatus": "up" or "down"
+curl -s -X POST "$URL/api/v1/repos/acme/shop/tests/<idHash>/explain?wait=40"  # at most 40 s; "pending" = facts now, hypotheses cached shortly
 ```
 
 Development: `pnpm --filter @flakeprint/backend test` (in-process server with mocked GitHub, Gemini, Jira and Linear).

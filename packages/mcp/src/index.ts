@@ -18,7 +18,7 @@ export interface ApiResponse {
 export type ApiCall = (method: 'GET' | 'POST', path: string, body?: unknown) => Promise<ApiResponse>;
 
 export const SERVER_NAME = 'flakeprint';
-export const SERVER_VERSION = '0.8.0';
+export const SERVER_VERSION = '0.8.1';
 export const INSTRUCTIONS = `Flakeprint finds flaky tests from CI test reports by comparing attempts of the same commit and settings, and keeps every finding tied to evidence (run, attempt and job links, error fingerprints).
 
 - Facts first: tool results separate recorded facts from AI hypotheses. Never present a hypothesis as a diagnosis.

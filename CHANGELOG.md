@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.8.1] - 2026-11-28
+
+### Fixed
+- `analyze_reports` (MCP) and `POST /api/v1/analyze`: each report can carry `attempt` (1, 2, …). Attempts become separate executions of the same commit and settings, so a failed run and its passing re-run are a same-commit FAIL→PASS flip (*confirmed flaky*). Before, all uploaded reports were merged into one attempt and the flip was missed.
+- `explain_test` (MCP) no longer times out when Gemini is slow (it can take over a minute, longer than many MCP clients wait). It waits at most 40 s, then returns the observed facts with `aiStatus: "pending"`; generation continues and is cached, so asking again returns the hypotheses. Concurrent requests for the same evidence share one Gemini call. REST: `POST …/tests/{idHash}/explain?wait=N` (seconds, up to 55).
+
 ## [0.8.0] - 2026-11-28
 
 ### Added

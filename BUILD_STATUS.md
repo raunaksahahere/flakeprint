@@ -11,7 +11,7 @@ Rules for every session:
 - Ask before publishing to new places or enabling paid services.
 - Hosting (Vercel) is deferred: the owner will do it later.
 
-**Overall: M1–M16 ✅ (owner-only items open: Render + Vercel deploys, GitHub OAuth App, Marketplace listing) — latest release v0.8.0, listed on the MCP Registry.**
+**Overall: M1–M16 ✅ (owner-only items open: Render + Vercel deploys, GitHub OAuth App, Marketplace listing) — latest release v0.8.1, listed on the MCP Registry.**
 
 ## Milestone checklist
 
@@ -320,3 +320,8 @@ Owner to do:
 - Tests: mcp 4 (in-memory client), backend +4 (real Streamable HTTP client: tools/prompts, name resolution, explain facts+AI, report, 429 and ticket dedup through MCP, CORS/405, audit role public), cli +3 (stdio client against the built CLI: local-only vs --backend vs --no-run, analyze/report/setup, stress finds 2 flaky + 1 env-dependent).
 - Docker image built; `initialize`, `tools/list`, `tools/call` over HTTP checked with curl.
 - Not done here: running `mcp-publisher` (needs the owner's GitHub device login; downloading the binary was not allowed in this session).
+
+### Session 6b, 2026-11-28: live MCP re-check + v0.8.1
+- Re-tested every MCP tool against the live Render `/mcp` and the downloaded v0.8.0 `flakeprint.mjs` / `.mcpb` (local tools, stress, PDF, `--no-run`, hosted tools through `--backend`). `start_stress_run` and `create_ticket` were checked for validation only (no real dispatch or ticket).
+- Found and fixed: `analyze_reports` merged all reports into one attempt (no same-commit flip) → per-report `attempt`; `explain_test` hit the 60 s client timeout because Gemini took ~85 s on Render → bounded wait (40 s) with `aiStatus: "pending"`, in-flight dedupe and caching. Verified live: two attempts → confirmed flaky; explain returned pending at 40 s and the cached hypotheses (3) on a later call.
+- Note: the free Render plan keeps the DB in /tmp, so each deploy empties it; run `sync_repo` again after a deploy.

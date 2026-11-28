@@ -68,11 +68,11 @@ Hosted (also in `flakeprint mcp` with a backend URL):
 | Tool | What it does |
 |---|---|
 | `list_repos` | Repositories whose history the backend has mirrored |
-| `analyze_reports` | Run the detector on report text you pass (JUnit XML, CTRF, go test -json, TRX, NUnit, xUnit, TestNG, Cucumber, Robot, Mocha). Several attempts of one commit → same-commit flips |
+| `analyze_reports` | Run the detector on report text you pass (JUnit XML, CTRF, go test -json, TRX, NUnit, xUnit, TestNG, Cucumber, Robot, Mocha). Give each report its `attempt` (1, 2, …) to compare a failed run with its re-run: a FAIL→PASS on the same commit is *confirmed flaky* |
 | `repo_overview` | Tracked / flaky / broken / recovered / critical counts, CI minutes lost, flake risk, flake debt |
 | `list_tests` | Per-test flake rate with 90% interval, runs, failures, CI time lost; filter by health |
 | `get_test` | One test: statistics, reviewer advice with reasons and links, run timeline |
-| `explain_test` | Observed facts, then (if Gemini is configured) AI hypotheses and investigation steps in a separate section. Without AI the facts are still complete and the calling model is told to label its own reasoning as hypotheses |
+| `explain_test` | Observed facts, then (if Gemini is configured) AI hypotheses and investigation steps in a separate section. Without AI the facts are still complete and the calling model is told to label its own reasoning as hypotheses. Gemini can take over a minute: the tool returns within about 40 s with the facts and `aiStatus: "pending"`, generation continues on the backend, and calling it again a minute later returns the cached hypotheses |
 | `repo_report` | A written reliability report (Markdown or JSON) built only from recorded evidence |
 | `repo_analytics` | Day/week/month series; branch, OS and settings comparisons |
 | `org_overview` | Totals across an owner's or organization's repositories |
