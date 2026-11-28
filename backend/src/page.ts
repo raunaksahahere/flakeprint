@@ -21,7 +21,7 @@ export function statusPage(p: PageInput): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Flakeprint backend</title>
 <style>:root{color-scheme:light dark}body{font:15px/1.5 system-ui,sans-serif;margin:0 auto;max-width:1000px;padding:16px}table{border-collapse:collapse;width:100%;margin:8px 0}th,td{border:1px solid #8884;padding:4px 8px;text-align:left}code{font-family:ui-monospace,monospace}.ok{color:#2a2}.off{color:#a60}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}.grid div{border:1px solid #8884;padding:8px}.grid b{display:block;font-size:22px}</style></head><body>
 <h1>Flakeprint backend</h1>
-<p>Detector <code>${esc(p.detector)}</code> · up since ${esc(p.startedAt)} · GitHub sync ${on(p.github)} · webhooks ${on(p.webhooks)} · AI explanations ${p.ai ? '<span class="ok">up</span>' : '<span class="off">down (no GEMINI_API_KEY)</span>'}</p>
+<p>Detector <code>${esc(p.detector)}</code> · up since ${esc(p.startedAt)} · GitHub sync ${on(p.github)} · webhooks ${on(p.webhooks)} · AI explanations ${p.ai ? '<span class="ok">up</span>' : '<span class="off">down (no GEMINI_API_KEY or LOCAL_LLM_URL)</span>'}</p>
 <div class="grid"><div><b>${p.stats.repos}</b>repositories</div><div><b>${p.stats.shards}</b>mirrored attempts</div><div><b>${p.stats.analyses}</b>analyses</div><div><b>${p.stats.deliveries}</b>webhook deliveries</div><div><b>${p.stats.queued}</b>queued jobs</div></div>
 <h2>Repositories</h2>
 <table><tr><th>Repository</th><th>Recorded attempts</th><th>Last recorded</th></tr>${rows(p.repos.map((r) => [r.repo, r.shards, r.last]))}</table>

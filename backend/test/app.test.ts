@@ -269,6 +269,22 @@ describe('AI is optional', () => {
     expect(down.disclaimer).toMatch(/AI is down right now \(Gemini quota or rate limit reached\)/);
   });
 
+  it('uses the local model first, with the bearer key, and falls back to Gemini when it fails', async () => {
+    const ai = { summary: 'S', hypotheses: [], investigationSteps: ['log'], suggestedChanges: ['wait for readiness'], confidence: 'low', caveats: [] };
+    const seen: Request[] = [];
+    const ok = (async (u: string, init: RequestInit) => { seen.push(new Request(u, init)); return Response.json({ message: { content: JSON.stringify(ai) } }); }) as unknown as typeof fetch;
+    const local = await explain(undefined, facts, undefined, { url: 'http://llm.test/', key: 'secret', model: 'minicpm5-1b', fetchImpl: ok });
+    expect(local).toMatchObject({ aiStatus: 'up', ai, servedBy: 'minicpm5-1b', model: 'minicpm5-1b' });
+    expect(seen[0]!.url).toBe('http://llm.test/api/chat');
+    expect(seen[0]!.headers.get('authorization')).toBe('Bearer secret');
+    expect((await seen[0]!.json()).format.required).toContain('hypotheses');
+    const broken = (async () => Response.json({ message: { content: '{"summary":1}' } })) as unknown as typeof fetch;
+    expect(await explain(undefined, facts, undefined, { url: 'http://llm.test', model: 'm', fetchImpl: broken })).toMatchObject({ aiStatus: 'down', ai: null });
+    const gemini = new GoogleGenAI({ apiKey: 'k', httpOptions: { fetch: geminiFetch } });
+    const offline = (async () => { throw new TypeError('fetch failed'); }) as unknown as typeof fetch;
+    expect(await explain(gemini, facts, undefined, { url: 'http://llm.test', model: 'm', fetchImpl: offline })).toMatchObject({ aiStatus: 'up', servedBy: 'gemini-3.8-flash' });
+  });
+
   it('rate limiter: per client and overall', () => {
     const l = new RateLimiter({ ai: { perIp: 2, total: 3 }, stress: { perIp: 0, total: 0 }, ticket: { perIp: 0, total: 0 }, sync: { perIp: 0, total: 0 }, analyze: { perIp: 0, total: 0 } });
     expect(l.take('ai', 'a').ok).toBe(true);

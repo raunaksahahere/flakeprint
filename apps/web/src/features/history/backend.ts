@@ -7,7 +7,7 @@ export function backendConfig(env: Record<string, string | undefined> = process.
 }
 
 export interface AiExplanation {
-  ai: { summary: string; hypotheses: Array<{ cause: string; supportingEvidence: string[]; evidenceAgainst: string[]; likelihood: string }>; investigationSteps: string[]; confidence: string; caveats: string[] } | null;
+  ai: { summary: string; hypotheses: Array<{ cause: string; supportingEvidence: string[]; evidenceAgainst: string[]; likelihood: string }>; investigationSteps: string[]; suggestedChanges?: string[]; confidence: string; caveats: string[] } | null;
   disclaimer: string;
   model?: string;
   servedBy?: string;

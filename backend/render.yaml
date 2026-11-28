@@ -28,6 +28,12 @@ services:
         sync: false
       - key: FLAKEPRINT_AI_MODEL
         value: gemini-3.8-flash
+      - key: LOCAL_LLM_URL              # optional: self-hosted model tried before Gemini (see scripts/local-llm-proxy.mjs)
+        sync: false
+      - key: LOCAL_LLM_KEY
+        sync: false
+      - key: LOCAL_LLM_MODEL
+        value: minicpm5-1b
       - key: FLAKEPRINT_DB
         value: /tmp/flakeprint.db       # free plan has no disk; history re-syncs from GitHub
       - key: FLAKEPRINT_RETENTION_DAYS

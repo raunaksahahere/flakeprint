@@ -18,7 +18,7 @@ export interface ApiResponse {
 export type ApiCall = (method: 'GET' | 'POST', path: string, body?: unknown) => Promise<ApiResponse>;
 
 export const SERVER_NAME = 'flakeprint';
-export const SERVER_VERSION = '0.8.1';
+export const SERVER_VERSION = '0.9.0';
 export const INSTRUCTIONS = `Flakeprint finds flaky tests from CI test reports by comparing attempts of the same commit and settings, and keeps every finding tied to evidence (run, attempt and job links, error fingerprints).
 
 - Facts first: tool results separate recorded facts from AI hypotheses. Never present a hypothesis as a diagnosis.
@@ -126,7 +126,7 @@ interface Facts {
 }
 interface Explanation {
   facts: Facts;
-  ai: { summary: string; hypotheses: Array<{ cause: string; supportingEvidence: string[]; evidenceAgainst: string[]; likelihood: string }>; investigationSteps: string[]; confidence: string; caveats: string[] } | null;
+  ai: { summary: string; hypotheses: Array<{ cause: string; supportingEvidence: string[]; evidenceAgainst: string[]; likelihood: string }>; investigationSteps: string[]; suggestedChanges?: string[]; confidence: string; caveats: string[] } | null;
   aiStatus: 'up' | 'down' | 'pending';
   disclaimer: string;
   model?: string;
@@ -144,6 +144,7 @@ export function renderExplanation(repo: string, e: Explanation): string {
       if (h.evidenceAgainst.length) lines.push(`  - against: ${h.evidenceAgainst.join('; ')}`);
     }
     if (e.ai.investigationSteps.length) lines.push('', '**Investigation steps**', ...e.ai.investigationSteps.map((s, i) => `${i + 1}. ${s}`));
+    if (e.ai.suggestedChanges?.length) lines.push('', '**Suggested changes (review before applying)**', ...e.ai.suggestedChanges.map((s, i) => `${i + 1}. ${s}`));
     if (e.ai.caveats.length) lines.push('', `Caveats: ${e.ai.caveats.join('; ')}`);
     lines.push('', `Confidence: ${e.ai.confidence}. ${e.disclaimer}`);
   } else {

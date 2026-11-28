@@ -37,8 +37,9 @@ stress run or open a ticket, without a key. Only admin pages need a sign-in.
   Admins are not limited. Cached explanations and existing tickets don't count against the limits.
 - **Stress runs from the public** may choose only `runs` (1–10) and `ref`. The test command, directory
   and report glob come from the repository's workflow, because they run on its Actions runners.
-- **AI is optional.** Without `GEMINI_API_KEY`, or when Gemini fails (quota, bad key, outage), the
-  response says "AI is down" and still returns the recorded facts.
+- **AI is optional.** With `LOCAL_LLM_URL` set, a self-hosted model is asked first; if it is
+  unreachable or its answer does not fit the schema, Gemini is used. Without either, or when both fail,
+  the response says "AI is down" and still returns the recorded facts.
 - GitHub webhooks are verified with `X-Hub-Signature-256` (constant time) and are idempotent per
   `X-GitHub-Delivery`.
 - Every write, AI request, stress run, ticket and sign-in is in the audit log, with the GitHub login
@@ -60,6 +61,7 @@ stress run or open a ticket, without a key. Only admin pages need a sign-in.
 | `GITHUB_WEBHOOK_SECRET` | Enables `POST /webhooks/github` (events: `workflow_run`, `push`) |
 | `GEMINI_API_KEY` | AI explanations (optional; without it they say "AI is down"). Google AI Studio → Get API key |
 | `FLAKEPRINT_AI_MODEL` | Gemini model ID (default `gemini-3.8-flash`) |
+| `LOCAL_LLM_URL`, `LOCAL_LLM_KEY`, `LOCAL_LLM_MODEL` | Self-hosted model (Ollama `/api/chat`) tried before Gemini. Run `scripts/local-llm-proxy.mjs` in front of Ollama and expose it with a tunnel; `LOCAL_LLM_KEY` is the proxy's bearer key, `LOCAL_LLM_MODEL` defaults to `minicpm5-1b` |
 | `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN`, `JIRA_PROJECT_KEY` | Jira tickets (optional) |
 | `LINEAR_API_KEY`, `LINEAR_TEAM_ID` | Linear tickets (optional) |
 | `FLAKEPRINT_DB` | SQLite path (default `/data/flakeprint.db`) |

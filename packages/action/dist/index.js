@@ -34207,7 +34207,7 @@ function isTimeout(message, details, type) {
 }
 
 // ../core/src/record.ts
-var DETECTOR_VERSION = "flakeprint-detector/0.8.1";
+var DETECTOR_VERSION = "flakeprint-detector/0.9.0";
 function settingsKey(s) {
   return "s_" + shortHash(canonicalJson({ ...s, matrix: s.matrix ?? null, extra: s.extra?.trim() || null }), 12);
 }

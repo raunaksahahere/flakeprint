@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.9.0] - 2026-11-28
+
+### Added
+- **Self-hosted AI model.** Set `LOCAL_LLM_URL` (plus `LOCAL_LLM_KEY`, `LOCAL_LLM_MODEL`) and explanations come from your own model through Ollama's `/api/chat`, with the same JSON schema enforced. If it is unreachable or its answer does not fit the schema, Gemini is used; with neither, the facts still come back with "AI is down".
+- `scripts/local-llm-proxy.mjs`: bearer-key gate in front of a local Ollama for exposing it through a tunnel. Only `POST /api/chat` is forwarded, always to the configured model.
+- Explanations can include `suggestedChanges`: code or config changes worth trying, each tied to a hypothesis. Shown in the web app and MCP output for a human to review; nothing is applied or merged automatically.
+
 ## [0.8.1] - 2026-11-28
 
 ### Fixed

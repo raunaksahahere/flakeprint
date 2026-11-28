@@ -23,7 +23,7 @@ import {
 } from '@flakeprint/core';
 import type { AttemptShard, TestSettings } from '@flakeprint/core';
 import { AI_MODEL, evidenceFacts, evidenceKey, explain } from './ai.ts';
-import type { Explanation } from './ai.ts';
+import type { Explanation, LocalLlm } from './ai.ts';
 import { SESSION_COOKIE, SESSION_HOURS, STATE_COOKIE, checkCsrf, cookie, csrfToken, isAdmin, parseCookies, randomToken, readSession, signSession, verifyGithubSignature } from './auth.ts';
 import type { Session } from './auth.ts';
 import { Store } from './db.ts';
@@ -64,6 +64,8 @@ export interface AppConfig {
   dataBranch: string;
   gemini?: GoogleGenAI;
   aiModel?: string;
+  /** Self-hosted model tried before Gemini (LOCAL_LLM_URL). */
+  local?: LocalLlm;
   stressWorkflow: string;
   stressRepo?: string;
   retentionDays: number;
@@ -89,6 +91,7 @@ export function configFromEnv(env: Record<string, string | undefined> = process.
     // Without a Gemini API key (Google AI Studio), AI explanations are off.
     ...(env.GEMINI_API_KEY ? { gemini: new GoogleGenAI({ apiKey: env.GEMINI_API_KEY }) } : {}),
     ...(env.FLAKEPRINT_AI_MODEL ? { aiModel: env.FLAKEPRINT_AI_MODEL } : {}),
+    ...(env.LOCAL_LLM_URL ? { local: { url: env.LOCAL_LLM_URL, model: env.LOCAL_LLM_MODEL || 'minicpm5-1b', ...(env.LOCAL_LLM_KEY ? { key: env.LOCAL_LLM_KEY } : {}) } } : {}),
     stressWorkflow: env.FLAKEPRINT_STRESS_WORKFLOW ?? 'stress.yml',
     ...(env.FLAKEPRINT_STRESS_REPO ? { stressRepo: env.FLAKEPRINT_STRESS_REPO } : {}),
     retentionDays: Number(env.FLAKEPRINT_RETENTION_DAYS ?? 180),
@@ -255,8 +258,8 @@ export function createApp(cfg: AppConfig) {
     const k = `${repo.toLowerCase()}#${idHash}#${key}`;
     let p = inflight.get(k);
     if (!p) {
-      if (cfg.gemini) limit(c, 'ai');
-      p = explain(cfg.gemini, facts, cfg.aiModel)
+      if (cfg.gemini || cfg.local) limit(c, 'ai');
+      p = explain(cfg.gemini, facts, cfg.aiModel, cfg.local)
         .then((e) => {
           if (e.ai) store.saveExplanation(repo, idHash, key, e);
           audit(c, 'explain', `${repo}#${facts.test.id}`, { ai: e.aiStatus, refused: !!e.refused, source });
@@ -279,12 +282,12 @@ export function createApp(cfg: AppConfig) {
     const method = req.method ?? 'GET';
     const c = caller(req);
 
-    if (method === 'GET' && path === '/healthz') return json(res, 200, { status: 'ok', detector: DETECTOR_VERSION, startedAt, ...store.stats(), ai: cfg.gemini ? 'up' : 'down', github: !!cfg.githubToken, webhooks: !!cfg.webhookSecret, adminLogin: oauthOn, public: true, mcp: '/mcp' });
+    if (method === 'GET' && path === '/healthz') return json(res, 200, { status: 'ok', detector: DETECTOR_VERSION, startedAt, ...store.stats(), ai: cfg.gemini || cfg.local ? 'up' : 'down', github: !!cfg.githubToken, webhooks: !!cfg.webhookSecret, adminLogin: oauthOn, public: true, mcp: '/mcp' });
 
     if (method === 'GET' && path === '/') {
       if (!cfg.publicStatus) return json(res, 200, { service: 'flakeprint-backend', detector: DETECTOR_VERSION });
       res.writeHead(200, HTML_HEADERS);
-      return void res.end(statusPage({ startedAt, stats: store.stats(), repos: store.repos(), jobs: store.recentJobs(15), analyses: store.recentAnalyses(10), ai: !!cfg.gemini, github: !!cfg.githubToken, webhooks: !!cfg.webhookSecret, detector: DETECTOR_VERSION }));
+      return void res.end(statusPage({ startedAt, stats: store.stats(), repos: store.repos(), jobs: store.recentJobs(15), analyses: store.recentAnalyses(10), ai: !!(cfg.gemini || cfg.local), github: !!cfg.githubToken, webhooks: !!cfg.webhookSecret, detector: DETECTOR_VERSION }));
     }
 
     // ---- admin: "Sign in with GitHub" (OAuth App), then FLAKEPRINT_ADMINS decides ----
