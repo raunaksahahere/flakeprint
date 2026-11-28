@@ -1292,46 +1292,51 @@ pre {
   }
 }
 
-/* Path-Connected Developer Story (Hover Logo + Scroll Reveal/Vanish) */
+/* Hillside Winding Road + Live Step Animations */
 .path-story-section {
   margin-bottom: 44px;
 }
 
-.path-timeline {
+.hill-road-wrap {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 56px;
-  padding: 24px 0 32px;
+  min-height: 920px;
+  padding: 24px 0;
 }
 
-.path-track {
+.hill-road-svg {
   position: absolute;
-  left: 43px;
-  top: 40px;
-  bottom: 40px;
-  width: 4px;
-  border-radius: var(--radius-pill);
-  background: var(--border);
-  overflow: hidden;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
   z-index: 1;
 }
 
-.path-fill {
-  width: 100%;
-  background: linear-gradient(180deg, var(--ink) 0%, var(--lime) 65%, var(--crimson) 100%);
-  border-radius: var(--radius-pill);
-  transition: height 120ms linear;
-}
-
-.path-node-row {
+.hill-nodes {
   position: relative;
   z-index: 2;
-  display: grid;
-  grid-template-columns: 90px 1fr;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 88px;
+  padding: 22px 0;
+}
+
+.hill-row {
+  display: flex;
   align-items: center;
-  gap: 24px;
-  min-height: 112px;
+  gap: 20px;
+  min-height: 104px;
+}
+
+.hill-row.left {
+  padding-left: 17%;
+  flex-direction: row;
+}
+
+.hill-row.right {
+  padding-right: 17%;
+  flex-direction: row-reverse;
 }
 
 .path-logo-btn {
@@ -1347,16 +1352,17 @@ pre {
   justify-content: center;
   gap: 5px;
   cursor: pointer;
-  box-shadow: 0 6px 18px rgba(22, 26, 29, 0.06);
+  flex-shrink: 0;
+  box-shadow: 0 8px 20px rgba(22, 26, 29, 0.08);
   transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), background-color 200ms ease, border-color 200ms ease, box-shadow 220ms ease;
 }
 
 .path-logo-btn:hover,
 .path-logo-btn.lit {
-  transform: scale(1.08);
+  transform: scale(1.1);
   background: var(--lime);
   border-color: var(--ink);
-  box-shadow: 0 14px 28px rgba(22, 26, 29, 0.14);
+  box-shadow: 0 14px 28px rgba(22, 26, 29, 0.16);
 }
 
 .path-logo-btn.done:not(.lit) {
@@ -1371,73 +1377,226 @@ pre {
   letter-spacing: 0.02em;
 }
 
-.path-story-card {
-  background: var(--bg-white);
-  border: 1.5px solid var(--ink);
+.hill-anim-box {
+  background: var(--ink);
+  color: var(--bg-white);
+  border: 1.5px solid #2b3036;
   border-radius: 20px;
-  padding: 20px 24px;
-  max-width: 640px;
-  box-shadow: 0 14px 32px rgba(22, 26, 29, 0.1);
-  transition: opacity 280ms ease, transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  padding: 16px 20px;
+  min-width: 280px;
+  max-width: 340px;
+  box-shadow: 0 16px 32px rgba(22, 26, 29, 0.18);
+  transition: opacity 260ms ease, transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.path-story-card.visible {
+.hill-anim-box.visible {
   opacity: 1;
-  transform: translateX(0) scale(1);
+  transform: translateY(0) scale(1);
   pointer-events: auto;
 }
 
-.path-story-card.vanished {
+.hill-anim-box.vanished {
   opacity: 0;
-  transform: translateX(-18px) scale(0.96);
+  transform: translateY(10px) scale(0.92);
   pointer-events: none;
 }
 
-.path-card-head {
+.hill-anim-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.hill-anim-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--bg-white);
+}
+
+/* Micro-animations inside each node */
+.anim-stage {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 8px;
+  gap: 10px;
+  background: #0d1012;
+  border-radius: 12px;
+  padding: 12px 14px;
 }
 
-.path-card-title {
-  margin: 0 0 6px 0;
-  font-size: 17px;
+.anim-stage.col {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.anim-node {
+  padding: 6px 11px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: 11.5px;
   font-weight: 700;
+}
+
+.anim-node.lime {
+  background: var(--lime);
   color: var(--ink);
 }
 
-.path-card-body {
-  margin: 0 0 12px 0;
-  font-size: 13.5px;
-  color: var(--ink-muted);
-  line-height: 1.5;
+.anim-wire {
+  flex: 1;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 999px;
+  position: relative;
+  overflow: hidden;
 }
 
-.path-card-cmd {
-  display: inline-block;
-  font-size: 12px;
-  padding: 6px 12px;
-  border-radius: 10px;
-  background: var(--ink);
+.anim-packet {
+  position: absolute;
+  top: -3px;
+  left: 0;
+  width: 22px;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--lime);
+  animation: packetSlide 1.3s ease-in-out infinite;
+}
+
+@keyframes packetSlide {
+  0% { left: -20px; }
+  100% { left: 100%; }
+}
+
+.anim-redact-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-family: ui-monospace, monospace;
+}
+
+.anim-secret {
+  color: var(--crimson);
+  text-decoration: line-through;
+}
+
+.anim-arrow {
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.anim-clean {
   color: var(--lime);
 }
 
-@media (max-width: 680px) {
-  .path-node-row {
-    grid-template-columns: 72px 1fr;
-    gap: 14px;
+.anim-bar-track {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.anim-bar-sweep {
+  display: block;
+  width: 45%;
+  height: 100%;
+  background: var(--lime);
+  animation: sweepBar 1.4s ease-in-out infinite;
+}
+
+@keyframes sweepBar {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(240%); }
+}
+
+.anim-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 5px 10px;
+  border-radius: 999px;
+}
+
+.anim-pill.crimson {
+  background: var(--crimson);
+  color: #ffffff;
+  animation: pulseFail 1.6s ease-in-out infinite;
+}
+
+.anim-pill.lime {
+  background: var(--lime);
+  color: var(--ink);
+  animation: pulsePass 1.6s ease-in-out infinite;
+}
+
+.anim-pill.dark {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
+.anim-flip-arrows {
+  font-size: 18px;
+  color: var(--lime);
+}
+
+@keyframes pulseFail {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.65; transform: scale(0.95); }
+}
+
+@keyframes pulsePass {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.07); }
+}
+
+.anim-shield-pulse {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--lime);
+  color: var(--ink);
+  animation: pulsePass 1.5s ease-in-out infinite;
+}
+
+.anim-streak {
+  display: flex;
+  gap: 8px;
+}
+
+.anim-streak-dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--lime);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  animation: streakPop 1.4s ease-in-out infinite;
+}
+
+@keyframes streakPop {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.14); }
+}
+
+@media (max-width: 780px) {
+  .hill-road-svg {
+    display: none;
   }
 
-  .path-logo-btn {
-    width: 72px;
-    height: 72px;
-    border-radius: 18px;
+  .hill-row.left,
+  .hill-row.right {
+    padding-left: 0;
+    padding-right: 0;
+    flex-direction: row;
   }
 
-  .path-track {
-    left: 35px;
+  .hill-anim-box {
+    min-width: 0;
+    flex: 1;
   }
 }
 .story-section {

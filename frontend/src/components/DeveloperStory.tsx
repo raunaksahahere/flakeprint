@@ -4,58 +4,16 @@ interface PathStep {
   id: string;
   num: string;
   label: string;
-  tag: string;
   title: string;
-  story: string;
-  cmd: string;
+  side: 'left' | 'right';
 }
 
 const PATH_STEPS: PathStep[] = [
-  {
-    id: 'dev',
-    num: '01',
-    label: 'Developer',
-    tag: 'Push PR',
-    title: 'Developer pushes code to GitHub',
-    story: 'A developer opens a pull request. Flakeprint hooks in right after the test step with 5 lines of YAML.',
-    cmd: 'git push origin feat/checkout-fix',
-  },
-  {
-    id: 'shard',
-    num: '02',
-    label: 'CI Shard',
-    tag: 'M1–M2 · Record',
-    title: 'Redacted shard saved to flakeprint-data',
-    story: 'JUnit/CTRF/Go/TRX results are parsed, secrets redacted, and a compressed shard is written for this exact settingsKey.',
-    cmd: 'runs/2026/11/a84f91c/14029184-1.ndjson.gz',
-  },
-  {
-    id: 'flip',
-    num: '03',
-    label: 'Flip Check',
-    tag: 'M6–M8 · Analyze',
-    title: 'Re-run catches the same-commit flip',
-    story: 'Attempt #1 failed and attempt #2 passed on the same commit. Flakeprint marks it Confirmed Flaky and updates one sticky PR comment.',
-    cmd: 'CONFIRMED FLAKY (FAIL -> PASS) · Beta score 18%',
-  },
-  {
-    id: 'quarantine',
-    num: '04',
-    label: 'Quarantine',
-    tag: 'M10–M12 · Guard',
-    title: 'Quarantine policy & CODEOWNERS routing',
-    story: 'Enforces .flakeprint/quarantine.yml with expiry and fingerprint guards, assigns the owner, and never hides the original failure.',
-    cmd: 'Assigned @raunaksahahere · fp_9a4c2e1b guarded',
-  },
-  {
-    id: 'merge',
-    num: '05',
-    label: 'Destination',
-    tag: 'M13–M15 · Verified',
-    title: 'Stress-verified & ready to merge',
-    story: 'Developer runs flakeprint stress across Docker matrix images, hits 5/5 recovery passes, and merges with an Evidence Capsule.',
-    cmd: 'npx flakeprint stress --runs 10 -> 10/10 PASS',
-  },
+  { id: 'dev', num: '01', label: 'Developer', title: 'Code pushed to PR', side: 'left' },
+  { id: 'shard', num: '02', label: 'CI Shard', title: 'Redacted shard saved', side: 'right' },
+  { id: 'flip', num: '03', label: 'Flip Check', title: 'FAIL -> PASS caught', side: 'left' },
+  { id: 'quarantine', num: '04', label: 'Quarantine', title: 'Guard & owner routed', side: 'right' },
+  { id: 'merge', num: '05', label: 'Destination', title: 'Stress-verified merge', side: 'left' },
 ];
 
 function StepLogo({ id }: { id: string }) {
@@ -98,12 +56,76 @@ function StepLogo({ id }: { id: string }) {
   }
 }
 
+function StepAnimation({ id }: { id: string }) {
+  if (id === 'dev') {
+    return (
+      <div className="anim-stage">
+        <div className="anim-node">PR</div>
+        <div className="anim-wire">
+          <span className="anim-packet" />
+        </div>
+        <div className="anim-node lime">CI</div>
+      </div>
+    );
+  }
+  if (id === 'shard') {
+    return (
+      <div className="anim-stage col">
+        <div className="anim-redact-row">
+          <span className="anim-secret">TOKEN_XYZ</span>
+          <span className="anim-arrow">→</span>
+          <span className="anim-clean">[REDACTED].ndjson.gz</span>
+        </div>
+        <div className="anim-bar-track">
+          <span className="anim-bar-sweep" />
+        </div>
+      </div>
+    );
+  }
+  if (id === 'flip') {
+    return (
+      <div className="anim-stage">
+        <span className="anim-pill crimson">#1 FAIL</span>
+        <span className="anim-flip-arrows">⇄</span>
+        <span className="anim-pill lime">#2 PASS</span>
+      </div>
+    );
+  }
+  if (id === 'quarantine') {
+    return (
+      <div className="anim-stage">
+        <span className="anim-shield-pulse">SHIELD</span>
+        <span className="anim-arrow">→</span>
+        <span className="anim-pill dark">@raunaksahahere</span>
+      </div>
+    );
+  }
+  return (
+    <div className="anim-stage col">
+      <div className="anim-streak">
+        {[1, 2, 3, 4, 5].map((n) => (
+          <span key={n} className="anim-streak-dot" style={{ animationDelay: `${n * 110}ms` }}>
+            ✓
+          </span>
+        ))}
+      </div>
+      <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--lime)' }}>
+        10/10 stress pass · Ready to merge
+      </div>
+    </div>
+  );
+}
+
+const ROAD_PATH =
+  'M 220 70 C 220 180, 680 150, 680 265 C 680 380, 220 350, 220 470 C 220 590, 680 560, 680 675 C 680 790, 220 760, 220 880';
+const ROAD_LEN = 2100;
+
 export function DeveloperStory({ onSkip }: { onSkip: () => void }) {
   const containerRef = useRef<HTMLElement | null>(null);
   const nodeRefs = useRef<Array<HTMLDivElement | null>>([]);
   const [scrollStep, setScrollStep] = useState<number>(0);
   const [hoveredStep, setHoveredStep] = useState<number | null>(null);
-  const [progressPct, setProgressPct] = useState<number>(0);
+  const [progress, setProgress] = useState<number>(0);
 
   useEffect(() => {
     function handleScroll() {
@@ -112,11 +134,10 @@ export function DeveloperStory({ onSkip }: { onSkip: () => void }) {
 
       const rect = container.getBoundingClientRect();
       const vh = window.innerHeight;
-      const total = Math.max(1, rect.height - vh * 0.4);
+      const total = Math.max(1, rect.height - vh * 0.35);
       const passed = Math.min(total, Math.max(0, vh * 0.55 - rect.top));
-      setProgressPct(Math.round((passed / total) * 100));
+      setProgress(passed / total);
 
-      // Find the node closest to the viewport reading band; vanish cards once scrolled past
       let closestIdx = -1;
       let closestDist = Infinity;
       nodeRefs.current.forEach((el, idx) => {
@@ -143,12 +164,14 @@ export function DeveloperStory({ onSkip }: { onSkip: () => void }) {
     };
   }, []);
 
+  const dashOffset = Math.max(0, ROAD_LEN * (1 - progress));
+
   return (
-    <section ref={containerRef} className="path-story-section" aria-label="Developer path story">
+    <section ref={containerRef} className="path-story-section" aria-label="Developer hillside path story">
       <div className="story-header">
         <div>
-          <span className="landing-card-tag">Developer Path · Hover Logo or Scroll</span>
-          <h2 className="story-title">How Flakeprint works along your pipeline</h2>
+          <span className="landing-card-tag">Developer Switchback · Hover Logo or Scroll</span>
+          <h2 className="story-title">How Flakeprint works along the pipeline</h2>
         </div>
         <button type="button" className="skip-story-btn" onClick={onSkip}>
           <span>Skip Story</span>
@@ -156,50 +179,89 @@ export function DeveloperStory({ onSkip }: { onSkip: () => void }) {
         </button>
       </div>
 
-      <div className="path-timeline">
-        <div className="path-track" aria-hidden="true">
-          <div className="path-fill" style={{ height: `${progressPct}%` }} />
-        </div>
+      <div className="hill-road-wrap">
+        <svg
+          className="hill-road-svg"
+          viewBox="0 0 900 950"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <defs>
+            <linearGradient id="hillRoadGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#161A1D" />
+              <stop offset="55%" stopColor="#CCFF00" />
+              <stop offset="100%" stopColor="#D6335C" />
+            </linearGradient>
+          </defs>
+          {/* Outer hillside road shoulder */}
+          <path
+            d={ROAD_PATH}
+            fill="none"
+            stroke="#E4E3DD"
+            strokeWidth="28"
+            strokeLinecap="round"
+          />
+          {/* Animated lit road */}
+          <path
+            d={ROAD_PATH}
+            fill="none"
+            stroke="url(#hillRoadGrad)"
+            strokeWidth="20"
+            strokeLinecap="round"
+            strokeDasharray={ROAD_LEN}
+            strokeDashoffset={dashOffset}
+          />
+          {/* Center dashed highway markings */}
+          <path
+            d={ROAD_PATH}
+            fill="none"
+            stroke="#FFFFFF"
+            strokeWidth="3"
+            strokeDasharray="12 14"
+            strokeLinecap="round"
+            opacity="0.7"
+          />
+        </svg>
 
-        {PATH_STEPS.map((step, idx) => {
-          const isHovered = hoveredStep === idx;
-          const isInView = scrollStep === idx;
-          const isPassed = scrollStep > idx || (scrollStep === -1 && progressPct >= 95);
-          const showCard = isHovered || (hoveredStep === null && isInView);
+        <div className="hill-nodes">
+          {PATH_STEPS.map((step, idx) => {
+            const isHovered = hoveredStep === idx;
+            const isInView = scrollStep === idx;
+            const isPassed = scrollStep > idx || (scrollStep === -1 && progress >= 0.92);
+            const showAnim = isHovered || (hoveredStep === null && isInView);
 
-          return (
-            <div
-              key={step.id}
-              ref={(el) => {
-                nodeRefs.current[idx] = el;
-              }}
-              className={`path-node-row${isPassed ? ' passed' : ''}${showCard ? ' active' : ''}`}
-              onMouseEnter={() => setHoveredStep(idx)}
-              onMouseLeave={() => setHoveredStep(null)}
-            >
-              <button
-                type="button"
-                className={`path-logo-btn${showCard ? ' lit' : ''}${isPassed ? ' done' : ''}`}
-                onFocus={() => setHoveredStep(idx)}
-                onBlur={() => setHoveredStep(null)}
-                aria-label={`${step.num} ${step.label}: ${step.title}`}
+            return (
+              <div
+                key={step.id}
+                ref={(el) => {
+                  nodeRefs.current[idx] = el;
+                }}
+                className={`hill-row ${step.side}`}
+                onMouseEnter={() => setHoveredStep(idx)}
+                onMouseLeave={() => setHoveredStep(null)}
               >
-                <StepLogo id={step.id} />
-                <span className="path-logo-caption">{step.label}</span>
-              </button>
+                <button
+                  type="button"
+                  className={`path-logo-btn${showAnim ? ' lit' : ''}${isPassed ? ' done' : ''}`}
+                  onFocus={() => setHoveredStep(idx)}
+                  onBlur={() => setHoveredStep(null)}
+                  aria-label={`${step.num} ${step.label}: ${step.title}`}
+                >
+                  <StepLogo id={step.id} />
+                  <span className="path-logo-caption">{step.label}</span>
+                </button>
 
-              <div className={`path-story-card${showCard ? ' visible' : ' vanished'}`}>
-                <div className="path-card-head">
-                  <span className="story-step-num tabular">{step.num}</span>
-                  <span className="story-step-tag">{step.tag}</span>
+                <div className={`hill-anim-box${showAnim ? ' visible' : ' vanished'}`}>
+                  <div className="hill-anim-head">
+                    <span className="story-step-num tabular">{step.num}</span>
+                    <span className="hill-anim-title">{step.title}</span>
+                  </div>
+                  <StepAnimation id={step.id} />
                 </div>
-                <h3 className="path-card-title">{step.title}</h3>
-                <p className="path-card-body">{step.story}</p>
-                <code className="path-card-cmd">{step.cmd}</code>
               </div>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
       </div>
     </section>
   );
