@@ -43,8 +43,40 @@ To see it work, run the workflow. When it fails, click **Re-run failed jobs**. T
 | `history-limit` | `200` | Shards from other commits loaded for context |
 | `max-push-attempts` | `6` | Retries when concurrent jobs race to push |
 | `report-path` | `$RUNNER_TEMP/flakeprint-report.json` | Where the JSON report is written |
+| `pr-comment` | `auto` | `auto`, `always` or `off`. One sticky PR comment, edited in place. Needs `pull-requests: write` |
+| `status-check` | `off` | `off`, `warn` or `block`. A `flakeprint` commit status; `block` fails only on regressions, never on flaky tests, and never when Flakeprint is down. Needs `statuses: write` |
+| `comment-preview` | | Write the PR comment Markdown to this path (any event, including dry-run) |
+| `partial-clone` | `false` | Fetch the data branch without blobs; read only the shards needed |
+| `follow-renames` | `true` | History follows renamed or moved tests (heuristic) |
+| `retention-days`, `compact-grace-days`, `delete-tests`, `delete-runs`, `delete-shas`, `squash-history` | | Used with `mode: compact`; see [Storage](#storage-compaction-and-deletion) |
 
-Outputs: `report-path`, `shard-path`, `write-status`, `settings-key`, `tests`, `confirmed-flaky`, `suspected-flaky`, `new-failures`, `broken`.
+Outputs: `report-path`, `shard-path`, `write-status`, `settings-key`, `tests`, `confirmed-flaky`, `suspected-flaky`, `new-failures`, `broken`, `comment-preview`.
+
+### Pull request comment and status check
+
+```yaml
+permissions:
+  contents: write
+  actions: read
+  pull-requests: write   # sticky comment
+  statuses: write        # flakeprint commit status
+# …
+  - uses: raunaksahahere/flakeprint@v0
+    if: ${{ !cancelled() }}
+    with:
+      test-outcome: ${{ steps.tests.outcome }}
+      status-check: block   # fail the status on regressions only
+```
+
+The comment groups findings as **regression**, **new flake**, **known flake** and **recovery**, each with the commit, fingerprint, and links to the failed and the passed attempt.
+
+### Storage, compaction and deletion
+
+Run `mode: compact` on a schedule (see `.github/workflows/flakeprint-compact.yml`). It rolls finished months into `snapshots/YYYY/MM.ndjson.gz`, applies `retention-days`, and removes `delete-tests` / `delete-runs` / `delete-shas` from all history; `squash-history: true` also rewrites the branch to one commit. Measurements: [docs/storage.md](docs/storage.md).
+
+### Flake-rate score
+
+Each test gets a Beta-Binomial flake-rate estimate (Jeffreys prior) with a 90% credible interval, counted only on commits where the test also passed with the same settings, so real regressions don't inflate it. The [simulation study](docs/simulation.md) shows zero false positives across every configuration tested.
 
 ## How it decides
 
