@@ -116,6 +116,16 @@ export default async function ExplainPage({ params, searchParams }: { params: Pr
               <li key={x}>{x}</li>
             ))}
           </ol>
+          {result.ai.suggestedChanges?.length ? (
+            <>
+              <h3>Suggested changes (review before applying)</h3>
+              <ol>
+                {result.ai.suggestedChanges.map((x) => (
+                  <li key={x}>{x}</li>
+                ))}
+              </ol>
+            </>
+          ) : null}
           {result.ai.caveats.length ? <p>Caveats: {result.ai.caveats.join('; ')}</p> : null}
         </Panel>
       ) : (
