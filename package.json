@@ -1,7 +1,7 @@
 {
   "name": "flakeprint-monorepo",
   "private": true,
-  "version": "0.9.1",
+  "version": "0.10.0",
   "description": "Zero-infrastructure flaky-test detection for GitHub Actions — history stored in your repo",
   "license": "Apache-2.0",
   "type": "module",

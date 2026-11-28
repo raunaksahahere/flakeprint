@@ -89,16 +89,22 @@ function evidence(f: FixFacts): string {
   return ['**Evidence**', `- Flake rate: ${f.flakeRate.explanation}`, `- Failures: ${f.failures} of ${f.executions} executions`, `- Top fingerprint: ${fp ? `\`${fp.fingerprint}\` (${fp.count}×)` : 'none'}`].join('\n');
 }
 
+/**
+ * Model text going into a PR/issue body: no @-mentions (they would ping real people) and no HTML
+ * comments (a fake `flakeprint-fix` marker would block another test's fix as "already proposed").
+ */
+export const untrusted = (s: string) => s.replace(/@(?=[A-Za-z0-9])/g, '@​').replace(/<!--/g, '&lt;!--');
+
 const footer = (login: string) => `Proposed by Flakeprint on behalf of @${login}. Never merged automatically — review and test before merging.`;
 
 export function prBody(o: { facts: FixFacts; fix: AiFix; idHash: string; login: string; model?: string }): string {
-  return [`**Summary:** ${o.fix.summary}`, `**Rationale:** ${o.fix.rationale}`, `**Confidence:** ${o.fix.confidence}${o.model ? ` (model: ${o.model})` : ''}`, evidence(o.facts), marker(o.idHash), footer(o.login)].join('\n\n');
+  return [`**Summary:** ${untrusted(o.fix.summary)}`, `**Rationale:** ${untrusted(o.fix.rationale)}`, `**Confidence:** ${o.fix.confidence}${o.model ? ` (model: ${o.model})` : ''}`, evidence(o.facts), marker(o.idHash), footer(o.login)].join('\n\n');
 }
 
 export function issueBody(o: { facts: FixFacts; idHash: string; login: string; path: string; why: string; fix?: AiFix }): string {
   return [
     `Flakeprint could not open a fix PR for \`${o.path}\`: ${o.why}.`,
-    ...(o.fix ? [`**Summary:** ${o.fix.summary}`, `**Rationale:** ${o.fix.rationale}`, `**Attempted edits**\n\n${fenced(JSON.stringify(o.fix.edits, null, 2))}`] : []),
+    ...(o.fix ? [`**Summary:** ${untrusted(o.fix.summary)}`, `**Rationale:** ${untrusted(o.fix.rationale)}`, `**Attempted edits**\n\n${fenced(untrusted(JSON.stringify(o.fix.edits, null, 2)))}`] : []),
     evidence(o.facts),
     marker(o.idHash),
     `Opened by Flakeprint on behalf of @${o.login}.`,

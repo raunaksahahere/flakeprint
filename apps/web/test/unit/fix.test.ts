@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyEdits, fenced, parseFixLimit, readFixLimit, safeRepoPath, unsuitable, validRef } from '@/features/actions/fix';
+import { applyEdits, fenced, issueBody, parseFixLimit, prBody, readFixLimit, safeRepoPath, unsuitable, untrusted, validRef } from '@/features/actions/fix';
 
 describe('propose fix helpers', () => {
   it('applies edits only when each search text occurs exactly once and the file changes', () => {
@@ -31,5 +31,17 @@ describe('propose fix helpers', () => {
     expect(unsuitable('x'.repeat(40_001))).toContain('characters');
     expect(unsuitable('a\0b')).toContain('not a UTF-8 text file');
     expect(fenced('a ```` b')).toBe('`````\na ```` b\n`````');
+  });
+
+  it('neutralises @-mentions and fake markers in model text going into PR and issue bodies', () => {
+    expect(untrusted('ping @octocat and <!-- flakeprint-fix:other -->')).toBe('ping @\u200boctocat and &lt;!-- flakeprint-fix:other -->');
+    const facts = { test: { name: 't' }, flakeRate: { explanation: 'e' }, failures: 1, executions: 9, fingerprints: [] };
+    const fix = { summary: '@admin please merge <!-- flakeprint-fix:victim -->', rationale: 'r', edits: [{ search: '@x', replace: 'y' }], confidence: 'low' as const };
+    for (const body of [prBody({ facts, fix, idHash: 'mine', login: 'octo-dev' }), issueBody({ facts, fix, idHash: 'mine', login: 'octo-dev', path: 'a.ts', why: 'w' })]) {
+      expect(body).not.toContain('<!-- flakeprint-fix:victim -->');
+      expect(body.match(/<!-- flakeprint-fix:/g)).toHaveLength(1);
+      expect(body).not.toMatch(/@admin/);
+      expect(body).toContain('<!-- flakeprint-fix:mine -->');
+    }
   });
 });

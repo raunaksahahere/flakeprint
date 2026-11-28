@@ -127,7 +127,13 @@ export async function proposeFix(_prev: ActionResult | null, fd: FormData): Prom
       return { ok: false, message: `Already proposed: #${dup.number} (${dup.pull_request ? 'PR' : 'issue'}, ${dup.state}).`, ...(url ? { url } : {}) };
     }
     const limit = readFixLimit((await cookies()).get(PREFS_COOKIE)?.value);
-    const mine = existing.filter((i) => i.pull_request && i.state === 'open' && i.user?.login.toLowerCase() === login.toLowerCase()).length;
+    // The limit covers all of the user's open fix PRs. Search spans every repo but lags new PRs by
+    // seconds, so take the larger of it and this repo's live count.
+    const here = existing.filter((i) => i.pull_request && i.state === 'open' && i.user?.login.toLowerCase() === login.toLowerCase()).length;
+    const everywhere = await gh
+      .request<{ total_count: number }>(`/search/issues?q=${enc(`is:pr is:open label:${FIX_LABEL} author:${login}`)}&per_page=1`, { cache: false })
+      .then((r) => r.total_count, () => 0);
+    const mine = Math.max(here, everywhere);
     if (mine >= limit) return fail(`You have ${mine} open fix PRs (limit ${limit}). Close or merge some, or raise your limit.`);
 
     let file: { type?: string; encoding?: string; content?: string; sha: string };

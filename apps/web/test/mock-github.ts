@@ -59,6 +59,8 @@ export interface MockState {
   stressRuns: Array<Record<string, unknown>> | undefined;
   /** The fake backend's answer to POST /api/v1/fix. */
   fixAnswer: unknown;
+  /** total_count for GET /search/issues (the user's open fix PRs across all repos). */
+  searchOpenFixPrs: number;
 }
 
 function etagOf(body: string) {
@@ -157,6 +159,7 @@ export async function startMockGitHub(): Promise<{ state: MockState; close: () =
     commits: [],
     stressRuns: undefined,
     fixAnswer: { aiStatus: 'down', model: null, fix: null, disclaimer: 'AI is down' },
+    searchOpenFixPrs: 0,
   };
 
   const server = createServer(async (req, res) => {
@@ -226,6 +229,7 @@ export async function startMockGitHub(): Promise<{ state: MockState; close: () =
       const ids = Object.keys(state.installations).map(Number);
       return send(req, res, 200, { total_count: ids.length, installations: ids.map((id) => ({ id, account: { login: id === 1 ? OWNER : 'other' } })) }, state);
     }
+    if (path === '/search/issues') return send(req, res, 200, { total_count: state.searchOpenFixPrs, items: [] }, state);
     let m = /^\/user\/installations\/(\d+)\/repositories$/.exec(path);
     if (m) {
       const repos = state.installations[Number(m[1])];

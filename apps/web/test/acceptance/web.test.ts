@@ -534,6 +534,14 @@ describe('repo actions (user token, write access only)', () => {
     expect(limited.html).toContain('You have 3 open fix PRs (limit 2). Close or merge some, or raise your limit.');
     expect(githubWrites().length).toBe(before);
 
+    // The limit covers open fix PRs in other repos too (GitHub search), not just this one.
+    state.issues = [];
+    state.searchOpenFixPrs = 5;
+    const elsewhere = await submit(jar, html, testPath, fixButton);
+    expect(elsewhere.html).toContain('You have 5 open fix PRs (limit 2).');
+    expect(githubWrites().length).toBe(before);
+    state.searchOpenFixPrs = 0;
+
     await submit(jar, prefs, '/repos', 'Save fix PR limit', { fixPrLimit: '10' });
     state.issues = [];
     state.fixAnswer = { aiStatus: 'up', model: 'm', disclaimer: '', fix: { summary: 'Wait longer', edits: [{ search: '500', replace: '5000' }], rationale: 'r', confidence: 'low' } };
