@@ -11,7 +11,7 @@ Rules for every session:
 - Ask before publishing to new places or enabling paid services.
 - Hosting (Vercel) is deferred: the owner will do it later.
 
-**Overall: M1–M15 ✅ (owner-only items open: Render + Vercel deploys, GitHub OAuth App, Marketplace listing) — latest release v0.6.0.**
+**Overall: M1–M15 ✅ (owner-only items open: Render + Vercel deploys, GitHub OAuth App, Marketplace listing) — latest release v0.7.0.**
 
 ## Milestone checklist
 
@@ -120,7 +120,7 @@ Written on 2026-11-28, after v0.1.0. Milestones are in dependency order. Each se
 - [x] Navigation for flaky tests, broken tests, analytics and settings; search, filters and sorting.
 - [x] A comparison view (failed vs passed attempt side by side), a log viewer, expandable stacks, and copyable IDs and fingerprints.
 - [x] Analytics: daily, weekly and monthly views; comparisons across branches, suites and environments; CI time lost; before/after a fix.
-- [x] CSV and JSON export (PDF not built; it was optional). Keyboard shortcuts, an accessibility pass, guided onboarding, and a light/dark toggle.
+- [x] CSV, JSON and PDF export (PDF report added in v0.7.0; also `flakeprint report --format pdf`). Keyboard shortcuts, an accessibility pass, guided onboarding, and a light/dark toggle.
 
 ### M10: Quarantine (§6; deferred by the original brief until after the beta)
 - [x] A `.flakeprint/quarantine.yml` schema:

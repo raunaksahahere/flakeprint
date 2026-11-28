@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { copyFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { basename, join, relative } from 'node:path';
 import {
+  DETECTOR_VERSION,
   QUARANTINE_FILE,
   analyze,
   applyRenames,
@@ -21,6 +22,8 @@ import {
   renderConfigDocs,
   renderPrComment,
   renderQuarantine,
+  repoOverview,
+  repoReportPdf,
   rerunArgv,
   mergeRetries,
   retryAccounting,
@@ -89,6 +92,13 @@ export async function report(f: Flags): Promise<number> {
   const stats = buildTestStats(shards);
   const rows = stats.map((s) => statsRow(s, testHealth(s)));
   const fmt = str(f, 'format') ?? 'table';
+  if (fmt === 'pdf') {
+    const file = str(f, 'out') ?? 'flakeprint-report.pdf';
+    const repo = context().repo;
+    await writeFile(file, repoReportPdf({ repo, overview: repoOverview(shards, stats), stats, health: (s) => testHealth(s), detector: DETECTOR_VERSION }));
+    out(`wrote ${file} (${stats.length} tests, ${shards.length} recorded attempts)`);
+    return 0;
+  }
   if (fmt === 'json') out(JSON.stringify(rows, null, 2));
   else if (fmt === 'csv') process.stdout.write(toCsv(rows));
   else {

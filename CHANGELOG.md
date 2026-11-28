@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.7.0] - 2026-11-28
+
+### Added
+- PDF reliability report: summary tiles, tests that need attention (broken, flaky, recovered) ranked by severity with flake rate and 90% credible interval, where CI time goes, and every tracked test, with page numbers. Dashboard: **PDF report** next to the CSV/JSON export (`/api/repos/{owner}/{repo}/export?format=pdf`, same access rules). CLI: `flakeprint report --format pdf --out report.pdf`.
+- Built-in, dependency-free PDF writer in `@flakeprint/core` (standard Helvetica fonts, compressed pages; non-Latin characters are transliterated or replaced).
+
 ## [0.6.0] - 2026-11-28
 
 ### Changed

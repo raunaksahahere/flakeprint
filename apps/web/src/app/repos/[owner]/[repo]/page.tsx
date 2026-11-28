@@ -45,7 +45,7 @@ export default async function RepoOverviewPage({ params }: { params: Promise<{ o
           <p>
             {o.executions} test executions in {o.attempts} recorded job attempt(s) on {o.commits} commit(s)
             {o.firstRecordedAt ? `, ${o.firstRecordedAt.slice(0, 10)} → ${o.lastRecordedAt!.slice(0, 10)}` : ''}.{' '}
-            <a href={`/api/repos/${owner}/${repo}/export?format=csv`}>Export CSV</a> · <a href={`/api/repos/${owner}/${repo}/export?format=json`}>JSON</a>
+            <a href={`/api/repos/${owner}/${repo}/export?format=csv`}>Export CSV</a> · <a href={`/api/repos/${owner}/${repo}/export?format=json`}>JSON</a> · <a href={`/api/repos/${owner}/${repo}/export?format=pdf`}>PDF report</a>
           </p>
           {h.truncated ? <Panel role="alert">The data branch is very large and part of it could not be listed. Run the compaction workflow.</Panel> : null}
           {h.unreadable.length ? <Panel role="alert">{h.unreadable.length} history file(s) could not be read and were skipped.</Panel> : null}

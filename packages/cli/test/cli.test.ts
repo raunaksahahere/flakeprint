@@ -51,6 +51,8 @@ describe('flakeprint CLI', () => {
     const json = JSON.parse(fp(d, ['report', '--format', 'json']).out);
     expect(json.find((x: { name: string }) => x.name === 'webhook').flipCommits).toBe(1);
     expect(fp(d, ['report']).out).toContain('Flake rate');
+    expect(fp(d, ['report', '--format', 'pdf', '--out', 'r.pdf']).out).toMatch(/wrote r\.pdf \(\d+ tests/);
+    expect(readFileSync(join(d, 'r.pdf')).subarray(0, 8).toString('latin1')).toBe('%PDF-1.4');
   });
 
   it('reads native formats (CTRF) the same way', () => {

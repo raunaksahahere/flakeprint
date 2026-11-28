@@ -43,3 +43,6 @@ export { detectCi, numericId } from './ci.ts';
 export type { CiProvider, CiContext } from './ci.ts';
 export { predictFlakeRisk } from './predict.ts';
 export type { FlakeRisk } from './predict.ts';
+export { PdfWriter, pdfSafe, textWidth, fitText, A4 } from './pdf.ts';
+export { repoReportPdf } from './report-pdf.ts';
+export type { ReportPdfInput } from './report-pdf.ts';

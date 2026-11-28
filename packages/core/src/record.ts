@@ -4,7 +4,7 @@ import { errorFingerprint, failureKind, isTimeout, normalizeErrorText, simhash }
 import { sanitizeDetails, sanitizeMessage } from './redact.ts';
 import type { Counts, ParsedReport, TestResult, TestSettings } from './types.ts';
 
-export const DETECTOR_VERSION = 'flakeprint-detector/0.6.0';
+export const DETECTOR_VERSION = 'flakeprint-detector/0.7.0';
 
 /** Two executions are comparable only if their settings keys are equal. */
 export function settingsKey(s: TestSettings): string {

@@ -12,7 +12,7 @@ Usage: flakeprint <command> [options]
   record [reports…]        Record this attempt (--history DIR, or --push to the data branch)
   analyze [reports…]       Classify this attempt against history (--json, --markdown)
   preview [reports…]       Print the PR comment this attempt would produce
-  report                   Per-test flake rates, impact and advice (--format table|json|csv)
+  report                   Per-test flake rates, impact and advice (--format table|json|csv|pdf, --out FILE)
   quarantine <sub>         validate | list | export --format json|pytest|go|jest | add | propose [--write]
   retry -- <cmd>           Run tests, re-run only allowed failures, keep original failures as evidence
   stress -- <cmd>          Run tests N times across Docker images / env vars / CPU limits

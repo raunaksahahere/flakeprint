@@ -302,6 +302,16 @@ describe('dashboard v2', () => {
     const json = await (await get(jar, '/api/repos/acme/shop/export?format=json')).json();
     expect(json.tests.find((t: { idHash: string; health: string }) => t.idHash === idHash).health).toBe('flaky');
 
+    const pdf = await get(jar, '/api/repos/acme/shop/export?format=pdf');
+    expect(pdf.status).toBe(200);
+    expect(pdf.headers.get('content-type')).toBe('application/pdf');
+    expect(pdf.headers.get('content-disposition')).toMatch(/^attachment; filename="flakeprint-acme-shop-\d{4}-\d{2}-\d{2}\.pdf"$/);
+    const pdfBytes = Buffer.from(await pdf.arrayBuffer());
+    expect(pdfBytes.subarray(0, 8).toString('latin1')).toBe('%PDF-1.4');
+    expect(pdfBytes.subarray(-6).toString('latin1')).toBe('%%EOF\n');
+    expect(pdfBytes.toString('latin1')).toContain('/Title (Flakeprint report: acme/shop)');
+    expect(await page('/repos/acme/shop')).toContain('format=pdf');
+
     const testPage = await page(`/repos/acme/shop/tests/${idHash}`);
     expect(testPage).toContain('Reviewer assistant');
     expect(testPage).toContain('Run timeline');
@@ -333,6 +343,8 @@ describe('dashboard v2', () => {
     for (const p of ['/repos/acme/secret/tests', '/repos/acme/secret/analytics', '/repos/acme/shop/tests/does-not-exist']) expect((await get(jar, p)).status, p).toBe(404);
     expect((await get(jar, '/api/repos/acme/secret/export')).status).toBe(404);
     expect((await get(new Jar(), '/api/repos/acme/shop/export')).status).toBe(401);
+    expect((await get(new Jar(), '/api/repos/acme/shop/export?format=pdf')).status).toBe(401);
+    expect((await get(jar, '/api/repos/acme/secret/export?format=pdf')).status).toBe(404);
 
     const health = await (await get(new Jar(), '/api/health')).json();
     expect(health.status).toBe('ok');
