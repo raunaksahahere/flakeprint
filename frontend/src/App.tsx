@@ -15,7 +15,8 @@ export function App() {
   const [view, setView] = useState<MainView>('home');
   const [openedProjectId, setOpenedProjectId] = useState<string | null>(null);
   const [projMenuOpen, setProjMenuOpen] = useState(false);
-  const [projFilterFlakyOnly, setProjFilterFlakyOnly] = useState(false);
+  const [projFilterOpen, setProjFilterOpen] = useState(false);
+  const [projFilter, setProjFilter] = useState<'all' | 'flaky' | 'broken' | 'healthy'>('all');
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | FlakeState>('all');
   const [expandedId, setExpandedId] = useState<FlakeState | null>('confirmed-flaky');
@@ -29,9 +30,12 @@ export function App() {
 
   const activeProject = PROJECTS.find((p) => p.id === openedProjectId) ?? PROJECTS[0];
 
-  const sidebarProjects = projFilterFlakyOnly
-    ? PROJECTS.filter((p) => p.confirmedFlaky > 0 || p.broken > 0)
-    : PROJECTS;
+  const sidebarProjects = PROJECTS.filter((p) => {
+    if (projFilter === 'flaky') return p.confirmedFlaky + p.suspectedFlaky > 0;
+    if (projFilter === 'broken') return p.broken > 0;
+    if (projFilter === 'healthy') return p.healthyRate >= 90;
+    return true;
+  });
 
   const filteredProjects = PROJECTS.filter((p) => {
     const q = search.trim().toLowerCase();
@@ -365,7 +369,10 @@ export function App() {
                 <button
                   type="button"
                   className="proj-dropdown-btn"
-                  onClick={() => setProjMenuOpen((o) => !o)}
+                  onClick={() => {
+                    setProjFilterOpen(false);
+                    setProjMenuOpen((o) => !o);
+                  }}
                   aria-expanded={projMenuOpen}
                 >
                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -375,16 +382,46 @@ export function App() {
                 </button>
                 <button
                   type="button"
-                  className={`proj-filter-btn${projFilterFlakyOnly ? ' active' : ''}`}
-                  onClick={() => setProjFilterFlakyOnly((f) => !f)}
-                  title={projFilterFlakyOnly ? 'Showing projects with issues' : 'Filter: only projects with flakes/broken'}
+                  className={`proj-filter-btn${projFilter !== 'all' || projFilterOpen ? ' active' : ''}`}
+                  onClick={() => {
+                    setProjMenuOpen(false);
+                    setProjFilterOpen((o) => !o);
+                  }}
+                  title="Filter projects"
                   aria-label="Filter projects"
+                  aria-expanded={projFilterOpen}
                 >
                   <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                     <path d="M2 4H14M4.5 8H11.5M6.5 12H9.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
                   </svg>
                 </button>
               </div>
+
+              {projFilterOpen && (
+                <div className="proj-dropdown-menu" role="menu" aria-label="Project filters">
+                  {[
+                    { id: 'all', label: 'All projects' },
+                    { id: 'flaky', label: 'Has flaky tests' },
+                    { id: 'broken', label: 'Has broken tests' },
+                    { id: 'healthy', label: 'Healthy (90%+)' },
+                  ].map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={projFilter === opt.id}
+                      className={`proj-dropdown-item${projFilter === opt.id ? ' selected' : ''}`}
+                      onClick={() => {
+                        setProjFilter(opt.id as 'all' | 'flaky' | 'broken' | 'healthy');
+                        setProjFilterOpen(false);
+                        setProjMenuOpen(true);
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              )}
 
               {projMenuOpen && (
                 <div className="proj-dropdown-menu" role="listbox" aria-label="Projects list">
