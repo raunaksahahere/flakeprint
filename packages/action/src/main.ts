@@ -1,0 +1,198 @@
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { join, relative } from 'node:path';
+import * as core from '@actions/core';
+import * as glob from '@actions/glob';
+import {
+  DETECTOR_VERSION,
+  analyze,
+  buildResults,
+  countResults,
+  encodeShard,
+  jobKey,
+  parseJUnitXml,
+  settingsKey,
+  shardPath,
+} from '@flakeprint/core';
+import type { AnalysisReport, AttemptRecord, AttemptShard, ParsedReport } from '@flakeprint/core';
+import { buildSettings, parseTestOutcome, readContext, resolveJobUrl, runLinks } from './context.ts';
+import { HistoryStore, ReadOnlyError } from './history.ts';
+import { renderSummary } from './summary.ts';
+
+const MAX_REPORT_BYTES = 50 * 1024 * 1024;
+
+function intInput(name: string, def: number): number {
+  const v = core.getInput(name).trim();
+  if (!v) return def;
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 0) throw new Error(`input "${name}" must be a non-negative integer, got "${v}"`);
+  return n;
+}
+
+function boolInput(name: string, def: boolean): boolean {
+  const v = core.getInput(name).trim().toLowerCase();
+  if (!v) return def;
+  if (['true', 'yes', '1', 'on'].includes(v)) return true;
+  if (['false', 'no', '0', 'off'].includes(v)) return false;
+  throw new Error(`input "${name}" must be true or false, got "${v}"`);
+}
+
+export async function run(): Promise<void> {
+  const warnings: string[] = [];
+  const warn = (m: string) => {
+    warnings.push(m);
+    core.warning(m);
+  };
+
+  const mode = (core.getInput('mode') || 'both').trim();
+  if (!['record', 'analyze', 'both'].includes(mode)) throw new Error(`input "mode" must be record, analyze or both, got "${mode}"`);
+  const token = core.getInput('token');
+  if (token) core.setSecret(token);
+  const dataBranch = core.getInput('data-branch') || 'flakeprint-data';
+  const dryRun = boolInput('dry-run', false);
+  const failOnTestFailure = boolInput('fail-on-test-failure', true);
+  const failOnError = boolInput('fail-on-error', false);
+  const testOutcome = parseTestOutcome(core.getInput('test-outcome'));
+  const historyLimit = intInput('history-limit', 200);
+  const maxPushAttempts = Math.max(1, intInput('max-push-attempts', 6));
+  const classify = {
+    brokenMinRuns: Math.max(1, intInput('broken-min-runs', 2)),
+    recoveryRuns: Math.max(1, intInput('recovery-runs', 5)),
+  };
+
+  const ctx = readContext();
+  const settings = buildSettings(ctx, core.getInput('matrix'), core.getInput('settings'));
+
+  // 1. Read reports.
+  const patterns = (core.getInput('results') || '**/junit*.xml\n**/TEST-*.xml').trim();
+  const globber = await glob.create(patterns, { followSymbolicLinks: false, implicitDescendants: false });
+  const files = (await globber.glob()).sort();
+  const reports: ParsedReport[] = [];
+  const reportFiles: string[] = [];
+  for (const file of files) {
+    const rel = relative(ctx.workspace, file).replace(/\\/g, '/');
+    try {
+      const buf = await readFile(file);
+      if (buf.length > MAX_REPORT_BYTES) {
+        warn(`${rel} skipped: larger than ${MAX_REPORT_BYTES / 1024 / 1024} MB`);
+        continue;
+      }
+      const parsed = parseJUnitXml(buf.toString('utf8'), rel);
+      for (const w of parsed.warnings) warn(`${rel}: ${w}`);
+      reports.push(parsed);
+      reportFiles.push(rel);
+    } catch (e) {
+      warn(`${rel} skipped: ${(e as Error).message}`);
+    }
+  }
+  if (!reportFiles.length) warn(`No JUnit XML reports matched "${patterns.replace(/\n/g, ', ')}". The attempt is recorded with zero tests so missing results stay visible.`);
+
+  const results = buildResults(reports, { workspace: ctx.workspace });
+  const jobUrl = await resolveJobUrl(ctx, token, (m) => core.info(m));
+  const links: AttemptRecord['links'] = { ...runLinks(ctx), ...(jobUrl ? { job: jobUrl } : {}) };
+  const attempt: AttemptRecord = {
+    schema: 'flakeprint.attempt/v1',
+    detectorVersion: DETECTOR_VERSION,
+    repo: ctx.repo,
+    sha: ctx.sha,
+    ref: ctx.ref,
+    event: ctx.event,
+    runId: ctx.runId,
+    runAttempt: ctx.runAttempt,
+    workflow: ctx.workflowFile,
+    job: ctx.job,
+    jobKey: jobKey(settings),
+    settings,
+    settingsKey: settingsKey(settings),
+    links,
+    testOutcome,
+    recordedAt: new Date().toISOString(),
+    counts: countResults(results),
+    reports: reportFiles,
+  };
+  if (ctx.prNumber !== undefined) attempt.prNumber = ctx.prNumber;
+  if (ctx.runNumber !== undefined) attempt.runNumber = ctx.runNumber;
+  const shard: AttemptShard = { attempt, results };
+  const path = shardPath(attempt);
+  core.info(`Parsed ${results.length} test results from ${reportFiles.length} report(s); settings key ${attempt.settingsKey}`);
+
+  // 2. History: fetch, write (unless read-only), read.
+  const readOnlyReason = dryRun ? 'dry-run' : ctx.isForkPr ? 'pull request from a fork (no write token)' : mode === 'analyze' ? 'mode=analyze' : !token ? 'no token' : undefined;
+  let writeStatus = readOnlyReason ? `not written: ${readOnlyReason}` : 'pending';
+  const remoteUrl = process.env.FLAKEPRINT_REMOTE_URL || `${ctx.serverUrl}/${ctx.repo}.git`;
+  const dir = await mkdtemp(join(ctx.temp, 'flakeprint-'));
+  const store = new HistoryStore({ dir, remoteUrl, branch: dataBranch, ...(token ? { token } : {}), log: (m) => core.info(m) });
+  let shards: AttemptShard[] = [shard];
+  let report: AnalysisReport | undefined;
+  try {
+    let historyOk = true;
+    try {
+      await store.init();
+    } catch (e) {
+      historyOk = false;
+      warn(`Could not read history from "${dataBranch}": ${(e as Error).message}. Analysing this attempt only.`);
+    }
+
+    if (historyOk && mode !== 'analyze' && !readOnlyReason) {
+      try {
+        const w = await store.writeShard(path, encodeShard(shard), `flakeprint: record ${ctx.repo}@${ctx.sha.slice(0, 7)} run ${ctx.runId} attempt ${ctx.runAttempt} (${attempt.jobKey})`, maxPushAttempts);
+        writeStatus = w.status === 'written' ? `written in ${w.attempts} push attempt(s)` : 'already recorded (duplicate skipped)';
+        core.info(`History: ${path} ${writeStatus}`);
+      } catch (e) {
+        writeStatus = `not written: ${(e as Error).message}`;
+        if (e instanceof ReadOnlyError) warn(`Token cannot write "${dataBranch}" (needs contents: write). Running read-only. ${(e as Error).message}`);
+        else if (failOnError) throw e;
+        else warn(`Recording failed, results not saved: ${(e as Error).message}`);
+      }
+    } else if (mode === 'record' || readOnlyReason) {
+      core.info(`History write skipped (${readOnlyReason ?? mode}).`);
+    }
+
+    if (mode !== 'record') {
+      if (historyOk) {
+        const loaded = await store.loadShards(ctx.sha, historyLimit);
+        for (const s of loaded.skipped) warn(`unreadable shard ignored: ${s}`);
+        // The in-memory shard first: dedupe keeps it if the same attempt was also loaded.
+        shards = [shard, ...loaded.shards];
+      }
+      report = analyze(shards, { repo: ctx.repo, sha: ctx.sha }, classify);
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+  }
+
+  // 3. Outputs, summary, annotations.
+  const reportPath = core.getInput('report-path') || join(ctx.temp, 'flakeprint-report.json');
+  await writeFile(reportPath, JSON.stringify({ attempt, shardPath: path, writeStatus, report: report ?? null }, null, 2));
+  core.setOutput('report-path', reportPath);
+  core.setOutput('shard-path', path);
+  core.setOutput('write-status', writeStatus);
+  core.setOutput('settings-key', attempt.settingsKey);
+  core.setOutput('tests', String(results.length));
+  if (report) {
+    core.setOutput('confirmed-flaky', String(report.counts['confirmed-flaky']));
+    core.setOutput('suspected-flaky', String(report.counts['suspected-flaky']));
+    core.setOutput('new-failures', String(report.counts['new-failure']));
+    core.setOutput('broken', String(report.counts.broken));
+    for (const f of report.findings.filter((x) => x.state === 'confirmed-flaky').slice(0, 10)) {
+      core.warning(`${f.name}: ${f.explanation}`, { title: `Flakeprint: confirmed flaky (${f.pattern})`, ...(f.file ? { file: f.file } : {}) });
+    }
+  }
+  const summary = renderSummary({ ...(report ? { report } : {}), attempt, shardPath: path, writeStatus, dataBranch, reportFiles, warnings });
+  if (process.env.GITHUB_STEP_SUMMARY) await core.summary.addRaw(summary).write();
+  else core.info(summary);
+
+  // 4. Keep the real test exit status. Flakeprint never turns a failed test step green.
+  if (testOutcome === 'failure' && failOnTestFailure) {
+    core.setFailed(`The test step failed (test-outcome=failure). Flakeprint keeps that result; see the job summary for which failures are flaky.`);
+  }
+}
+
+run().catch((e: unknown) => {
+  const err = e as Error;
+  if (boolInput('fail-on-error', false)) core.setFailed(`Flakeprint error: ${err.message}`);
+  else core.warning(`Flakeprint could not complete: ${err.message}. The job result is unchanged.`);
+  // Even on our own error, preserve a failing test outcome.
+  if (parseTestOutcome(core.getInput('test-outcome')) === 'failure' && boolInput('fail-on-test-failure', true)) {
+    core.setFailed('The test step failed (test-outcome=failure).');
+  }
+});

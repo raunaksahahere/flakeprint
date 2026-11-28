@@ -1,0 +1,76 @@
+name: Flakeprint
+description: Find flaky tests from JUnit XML on the same commit and settings. History lives on a branch in your repo.
+author: flakeprint
+branding:
+  icon: activity
+  color: orange
+inputs:
+  results:
+    description: Glob(s) of JUnit XML reports, one per line.
+    default: |
+      **/junit*.xml
+      **/TEST-*.xml
+  mode:
+    description: "record | analyze | both"
+    default: both
+  test-outcome:
+    description: "Pass `steps.<test-step-id>.outcome`. Recorded with the attempt; when `failure`, this step fails too so the real test result is kept (even under continue-on-error)."
+    default: ""
+  matrix:
+    description: "Pass `toJSON(matrix)` so matrix legs are compared only with themselves."
+    default: ""
+  settings:
+    description: Extra free-form test settings that must match for two executions to be compared (e.g. "suite=unit node=24").
+    default: ""
+  token:
+    description: Token used to read/write the data branch (contents write) and resolve job links (actions read).
+    default: ${{ github.token }}
+  data-branch:
+    description: Branch that stores history.
+    default: flakeprint-data
+  dry-run:
+    description: Analyse without writing history.
+    default: "false"
+  fail-on-test-failure:
+    description: Fail this step when test-outcome is failure.
+    default: "true"
+  fail-on-error:
+    description: Fail the step if Flakeprint itself cannot record (default is to warn and leave the job result unchanged).
+    default: "false"
+  history-limit:
+    description: Most recent shards from other commits to load for context (new failure vs broken vs recovering).
+    default: "200"
+  broken-min-runs:
+    description: Consecutive failing executions needed to call a test broken.
+    default: "2"
+  recovery-runs:
+    description: Consecutive passes needed after a failure before a test is healthy again.
+    default: "5"
+  max-push-attempts:
+    description: Push retries on concurrent-write races.
+    default: "6"
+  report-path:
+    description: Where to write the JSON report (default $RUNNER_TEMP/flakeprint-report.json).
+    default: ""
+outputs:
+  report-path:
+    description: Path of the JSON report.
+  shard-path:
+    description: Path of this attempt's shard on the data branch.
+  write-status:
+    description: What happened to the history write.
+  settings-key:
+    description: Settings key used for matching.
+  tests:
+    description: Number of test results parsed.
+  confirmed-flaky:
+    description: Tests that failed and passed on the same commit with the same settings.
+  suspected-flaky:
+    description: Tests that passed only after an in-framework rerun.
+  new-failures:
+    description: First-time failures (not called flaky).
+  broken:
+    description: Tests failing consistently.
+runs:
+  using: node24
+  main: packages/action/dist/index.js
