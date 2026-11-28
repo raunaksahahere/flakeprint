@@ -11,3 +11,9 @@ export { analyze, dedupeShards, compareAttempts, clusterFingerprints } from './c
 export { canonicalJson, shortHash, sha256Hex } from './hash.ts';
 export { COMMENT_MARKER, reviewLabel, renderPrComment, statusDecision, mdInline, mdFence } from './comment.ts';
 export type { ReviewLabel, CommentOptions, StatusPolicy, StatusDecision } from './comment.ts';
+export { lgamma, betaCdf, betaQuantile, betaPosterior } from './beta.ts';
+export type { Posterior } from './beta.ts';
+export { buildTestStats, executionsByTest, detectChangePoint, repoOverview, testHealth, branchOf, DEFAULT_STATS_OPTIONS } from './stats.ts';
+export type { Execution, TestStats, StatsOptions, RepoOverview, RateBucket, ChangePoint } from './stats.ts';
+export { simulate, evaluate, rng } from './simulate.ts';
+export type { SimConfig, SimTruth, SimMetrics } from './simulate.ts';

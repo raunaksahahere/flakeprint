@@ -27421,6 +27421,34 @@ async function resolveJobUrl(ctx, token, log) {
     return void 0;
   }
 }
+var LOCKFILES = ["pnpm-lock.yaml", "package-lock.json", "yarn.lock", "bun.lock", "poetry.lock", "uv.lock", "Pipfile.lock", "requirements.txt", "go.sum", "Cargo.lock", "Gemfile.lock", "composer.lock", "gradle.lockfile", "pom.xml"];
+function readEnv(ctx, hash) {
+  const env2 = {};
+  const headRef = process.env.GITHUB_HEAD_REF;
+  env2.branch = headRef || ctx.ref.replace(/^refs\/(heads|tags)\//, "");
+  if (ctx.baseRef) env2.baseRef = ctx.baseRef;
+  if (ctx.runnerName) env2.runnerName = ctx.runnerName;
+  if (process.env.ImageOS) env2.runnerImage = `${process.env.ImageOS}${process.env.ImageVersion ? "/" + process.env.ImageVersion : ""}`;
+  if (process.env.RUNNER_ENVIRONMENT) env2.runnerEnvironment = process.env.RUNNER_ENVIRONMENT;
+  const found = [];
+  const bufs = [];
+  for (const f of LOCKFILES) {
+    try {
+      bufs.push(readFileSync(`${ctx.workspace}/${f}`));
+      found.push(f);
+    } catch {
+    }
+  }
+  if (found.length) {
+    env2.lockfiles = found;
+    env2.depsHash = hash(bufs);
+  }
+  env2.toolVersions = { node: process.versions.node };
+  return env2;
+}
+
+// src/main.ts
+import { createHash as createHash2 } from "node:crypto";
 
 // src/history.ts
 import { mkdir as mkdir2, writeFile as writeFile2 } from "node:fs/promises";
@@ -27858,7 +27886,12 @@ async function run() {
     testOutcome,
     recordedAt: (/* @__PURE__ */ new Date()).toISOString(),
     counts: countResults(results),
-    reports: reportFiles
+    reports: reportFiles,
+    env: readEnv(ctx, (bufs) => {
+      const h = createHash2("sha256");
+      for (const b of bufs) h.update(b);
+      return "d_" + h.digest("hex").slice(0, 10);
+    })
   };
   if (ctx.prNumber !== void 0) attempt.prNumber = ctx.prNumber;
   if (ctx.runNumber !== void 0) attempt.runNumber = ctx.runNumber;

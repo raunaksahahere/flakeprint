@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import type { TestSettings, TestStepOutcome } from '@flakeprint/core';
+import type { AttemptEnv, TestSettings, TestStepOutcome } from '@flakeprint/core';
 
 export interface RunContext {
   serverUrl: string;
@@ -146,4 +146,33 @@ export async function resolveJobUrl(ctx: RunContext, token: string, log: (m: str
     log(`job link lookup skipped: ${(e as Error).message}`);
     return undefined;
   }
+}
+
+const LOCKFILES = ['pnpm-lock.yaml', 'package-lock.json', 'yarn.lock', 'bun.lock', 'poetry.lock', 'uv.lock', 'Pipfile.lock', 'requirements.txt', 'go.sum', 'Cargo.lock', 'Gemfile.lock', 'composer.lock', 'gradle.lockfile', 'pom.xml'];
+
+/** Environment facts used for breakdowns (never for matching). */
+export function readEnv(ctx: RunContext, hash: (s: Buffer[]) => string): AttemptEnv {
+  const env: AttemptEnv = {};
+  const headRef = process.env.GITHUB_HEAD_REF;
+  env.branch = headRef || ctx.ref.replace(/^refs\/(heads|tags)\//, '');
+  if (ctx.baseRef) env.baseRef = ctx.baseRef;
+  if (ctx.runnerName) env.runnerName = ctx.runnerName;
+  if (process.env.ImageOS) env.runnerImage = `${process.env.ImageOS}${process.env.ImageVersion ? '/' + process.env.ImageVersion : ''}`;
+  if (process.env.RUNNER_ENVIRONMENT) env.runnerEnvironment = process.env.RUNNER_ENVIRONMENT;
+  const found: string[] = [];
+  const bufs: Buffer[] = [];
+  for (const f of LOCKFILES) {
+    try {
+      bufs.push(readFileSync(`${ctx.workspace}/${f}`));
+      found.push(f);
+    } catch {
+      // not present
+    }
+  }
+  if (found.length) {
+    env.lockfiles = found;
+    env.depsHash = hash(bufs);
+  }
+  env.toolVersions = { node: process.versions.node };
+  return env;
 }

@@ -16,7 +16,8 @@ import {
   shardPath,
 } from '@flakeprint/core';
 import type { AnalysisReport, AttemptRecord, AttemptShard, ParsedReport, StatusPolicy } from '@flakeprint/core';
-import { buildSettings, parseTestOutcome, readContext, resolveJobUrl, runLinks } from './context.ts';
+import { buildSettings, parseTestOutcome, readContext, readEnv, resolveJobUrl, runLinks } from './context.ts';
+import { createHash } from 'node:crypto';
 import { HistoryStore, ReadOnlyError } from './history.ts';
 import { renderSummary } from './summary.ts';
 import { Api } from './api.ts';
@@ -112,6 +113,11 @@ export async function run(): Promise<void> {
     recordedAt: new Date().toISOString(),
     counts: countResults(results),
     reports: reportFiles,
+    env: readEnv(ctx, (bufs) => {
+      const h = createHash('sha256');
+      for (const b of bufs) h.update(b);
+      return 'd_' + h.digest('hex').slice(0, 10);
+    }),
   };
   if (ctx.prNumber !== undefined) attempt.prNumber = ctx.prNumber;
   if (ctx.runNumber !== undefined) attempt.runNumber = ctx.runNumber;

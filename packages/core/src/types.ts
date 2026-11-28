@@ -114,6 +114,26 @@ export interface AttemptRecord {
   recordedAt: string;
   counts: Counts;
   reports: string[];
+  /** Environment facts used only for breakdowns and comparisons, never for matching. Optional (added in 0.2). */
+  env?: AttemptEnv;
+}
+
+export interface AttemptEnv {
+  /** Branch name (from the ref, or the PR head branch). */
+  branch?: string;
+  /** PR / merge-queue base branch. */
+  baseRef?: string;
+  runnerName?: string;
+  /** e.g. `ubuntu24/20261120.1` from ImageOS/ImageVersion. */
+  runnerImage?: string;
+  /** `github-hosted` or `self-hosted`. */
+  runnerEnvironment?: string;
+  /** Short hash of the lockfiles found in the workspace (dependency version proxy). */
+  depsHash?: string;
+  /** Lockfiles that went into depsHash. */
+  lockfiles?: string[];
+  /** Runtime versions seen by the Action, e.g. { node: '24.1.0' }. */
+  toolVersions?: Record<string, string>;
 }
 
 export interface Counts {
