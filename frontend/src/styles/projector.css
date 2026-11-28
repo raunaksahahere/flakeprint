@@ -6,10 +6,10 @@
   --ink-muted: #72757e;
   --ink-light: #9ca0aa;
   --border: #e4e3dd;
-  --lime: #b8ce48;
-  --pink: #f3b3eb;
-  --pink-soft: #fae0f7;
-  --orange: #f26419;
+  --lime: #ccff00;
+  --pink: #ff4d00;
+  --pink-soft: #ffe8de;
+  --orange: #ff4d00;
   --radius-xl: 22px;
   --radius-lg: 18px;
   --radius-md: 14px;
@@ -157,7 +157,8 @@ pre {
   justify-content: space-between;
   padding: 9px 12px;
   border-radius: 12px;
-  background: var(--pink);
+  background: var(--lime);
+  color: var(--ink);
   font-size: 13px;
   font-weight: 600;
   margin-bottom: 4px;
@@ -336,7 +337,8 @@ pre {
 }
 
 .metric-card.pink {
-  background: var(--pink);
+  background: var(--orange);
+  color: var(--bg-white);
 }
 
 .metric-card.dashed {
@@ -354,9 +356,12 @@ pre {
   font-weight: 500;
 }
 
-.metric-card.lime .card-kicker,
+.metric-card.lime .card-kicker {
+  color: rgba(22, 26, 29, 0.72);
+}
+
 .metric-card.pink .card-kicker {
-  color: rgba(22, 26, 29, 0.7);
+  color: rgba(255, 255, 255, 0.85);
 }
 
 .card-main-row {
@@ -391,9 +396,13 @@ pre {
   align-self: flex-end;
 }
 
-.metric-card.lime .card-foot-pill,
-.metric-card.pink .card-foot-pill {
+.metric-card.lime .card-foot-pill {
   background: rgba(22, 26, 29, 0.1);
+}
+
+.metric-card.pink .card-foot-pill {
+  background: rgba(255, 255, 255, 0.2);
+  color: var(--bg-white);
 }
 
 /* My Work / Findings List */
@@ -561,7 +570,17 @@ pre {
 }
 
 .stat-card.pink {
-  background: var(--pink);
+  background: var(--orange);
+  color: var(--bg-white);
+}
+
+.stat-card.pink .stat-sub {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.stat-card.pink .stat-delta {
+  background: rgba(255, 255, 255, 0.22);
+  color: var(--bg-white);
 }
 
 .stat-left {
@@ -618,7 +637,7 @@ pre {
 }
 
 .day-btn.active {
-  background: var(--pink);
+  background: var(--lime);
 }
 
 .day-k {
@@ -663,8 +682,8 @@ pre {
     -45deg,
     var(--orange),
     var(--orange) 4px,
-    #f79460 4px,
-    #f79460 8px
+    #ff884d 4px,
+    #ff884d 8px
   );
 }
 

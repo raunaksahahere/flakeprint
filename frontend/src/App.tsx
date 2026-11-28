@@ -4,11 +4,11 @@ import { ACTION_INPUTS, STATE_SPECS, type FlakeState } from './data/flakeprintDa
 type MainView = 'home' | 'rules' | 'quickstart' | 'inputs';
 
 const ATTEMPT_DAYS = [
-  { label: 'Run', num: '#1', tip: 'checkout.test.ts failed (fp_9a4c2e1b)', h1: 54, h2: 32, c1: '#b8ce48', c2: '#f26419' },
-  { label: 'Run', num: '#2', tip: 'checkout.test.ts passed on retry -> Flaky', h1: 38, h2: 68, c1: '#f3b3eb', c2: '#b8ce48' },
-  { label: 'Run', num: '#3', tip: 'FAIL -> PASS · checkout.test.ts', h1: 72, h2: 36, c1: 'striped', c2: '#f3b3eb' },
-  { label: 'Run', num: '#4', tip: 'SessionStoreTest intra-run retry', h1: 48, h2: 44, c1: '#b8ce48', c2: '#f26419' },
-  { label: 'Run', num: '#5', tip: 'auth.test.ts 3rd consecutive failure', h1: 60, h2: 28, c1: '#f26419', c2: '#b8ce48' },
+  { label: 'Run', num: '#1', tip: 'checkout.test.ts failed (fp_9a4c2e1b)', h1: 54, h2: 32, c1: '#ccff00', c2: '#ff4d00' },
+  { label: 'Run', num: '#2', tip: 'checkout.test.ts passed on retry -> Flaky', h1: 38, h2: 68, c1: '#ff4d00', c2: '#ccff00' },
+  { label: 'Run', num: '#3', tip: 'FAIL -> PASS · checkout.test.ts', h1: 72, h2: 36, c1: 'striped', c2: '#ccff00' },
+  { label: 'Run', num: '#4', tip: 'SessionStoreTest intra-run retry', h1: 48, h2: 44, c1: '#ccff00', c2: '#ff4d00' },
+  { label: 'Run', num: '#5', tip: 'auth.test.ts 3rd consecutive failure', h1: 60, h2: 28, c1: '#ff4d00', c2: '#ccff00' },
 ];
 
 export function App() {
@@ -122,15 +122,15 @@ export function App() {
               <span>^</span>
             </div>
             <div className="space-sub">
-              <span className="dot" style={{ background: '#b8ce48' }} />
+              <span className="dot" style={{ background: '#ccff00' }} />
               <span>unit</span>
             </div>
             <div className="space-sub">
-              <span className="dot" style={{ background: '#f26419' }} />
+              <span className="dot" style={{ background: '#ff4d00' }} />
               <span>e2e</span>
             </div>
             <div className="space-sub">
-              <span className="dot" style={{ background: '#f3b3eb' }} />
+              <span className="dot" style={{ background: '#161a1d' }} />
               <span>acceptance</span>
             </div>
             <div className="space-sub" style={{ paddingLeft: '14px', marginTop: '6px' }}>
