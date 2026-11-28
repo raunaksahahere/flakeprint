@@ -180,7 +180,7 @@ describe('live run page', () => {
     state.jobs = { 1: { status: 'in_progress', conclusion: null, steps: [{ name: 'Set up job', status: 'completed', conclusion: 'success' }, { name: 'Run tests', status: 'in_progress', conclusion: null }, { name: 'Flakeprint', status: 'queued', conclusion: null }] } };
     const jar = await signIn();
 
-    const repoHtml = await (await get(jar, '/repos/acme/shop')).text();
+    const repoHtml = await (await get(jar, '/repos/acme/shop/runs')).text();
     expect(repoHtml).toContain(`/repos/acme/shop/runs/${RUN_ID}`);
     const page = await get(jar, `/repos/acme/shop/runs/${RUN_ID}`);
     expect(page.status).toBe(200);
@@ -267,5 +267,66 @@ describe('token refresh', () => {
     } finally {
       delete state.tokenExpiresIn;
     }
+  });
+});
+
+describe('dashboard v2', () => {
+  it('overview, test lists, per-test page, compare, analytics, setup, export and health', async () => {
+    // History: the live-run test left attempts 1 and 2 of run 9001 (flaky + broken + healthy).
+    expect(state.dataBranch?.size).toBe(2);
+    const jar = await signIn();
+    const page = async (p: string) => {
+      const r = await get(jar, p);
+      expect(r.status, p).toBe(200);
+      return (await r.text()).replace(/<!-- -->/g, '');
+    };
+
+    const overview = await page('/repos/acme/shop');
+    expect(overview).toContain('Top time-wasting tests');
+    expect(overview).toMatch(/Tracked.*Healthy.*Flaky.*Broken/s);
+    expect(overview).toContain('Export CSV');
+
+    const flaky = await page('/repos/acme/shop/tests?state=flaky');
+    expect(flaky).toContain('demo flaky: payment webhook arrives before timeout');
+    expect(flaky).toContain('@acme/qa'); // CODEOWNERS for test/
+
+    const csv = await get(jar, '/api/repos/acme/shop/export?format=csv');
+    expect(csv.headers.get('content-type')).toContain('text/csv');
+    const rows = (await csv.text()).trim().split('\n');
+    expect(rows[0]).toContain('testId,idHash,name');
+    expect(rows).toHaveLength(4);
+    const flakyRow = rows.find((r) => r.includes('demo flaky'))!;
+    const idHash = flakyRow.split(',')[1]!;
+
+    const json = await (await get(jar, '/api/repos/acme/shop/export?format=json')).json();
+    expect(json.tests.find((t: { idHash: string; health: string }) => t.idHash === idHash).health).toBe('flaky');
+
+    const testPage = await page(`/repos/acme/shop/tests/${idHash}`);
+    expect(testPage).toContain('Reviewer assistant');
+    expect(testPage).toContain('Run timeline');
+    expect(testPage).toContain('Environment history');
+    const cmp = /href="([^"]*\/compare\?[^"]+)"/.exec(testPage)![1]!.replace(/&amp;/g, '&');
+    const compare = await page(cmp);
+    expect(compare).toContain('Failed attempt');
+    expect(compare).toContain('Passed attempt');
+    expect(compare).toContain('webhook not received');
+
+    const analytics = await page('/repos/acme/shop/analytics?period=day&split=2026-11-28');
+    expect(analytics).toContain('Flaky failures per day');
+    expect(analytics).toContain('Flake debt');
+    expect(analytics).toContain('@acme/qa');
+
+    const setup = await page('/repos/acme/shop/setup');
+    expect(setup).toContain('.github/workflows/ci.yml');
+    expect(setup).toContain('raunaksahahere/flakeprint@v0');
+    expect(setup).toContain('steps.tests.outcome');
+
+    for (const p of ['/repos/acme/secret/tests', '/repos/acme/secret/analytics', '/repos/acme/shop/tests/does-not-exist']) expect((await get(jar, p)).status, p).toBe(404);
+    expect((await get(jar, '/api/repos/acme/secret/export')).status).toBe(404);
+    expect((await get(new Jar(), '/api/repos/acme/shop/export')).status).toBe(401);
+
+    const health = await (await get(new Jar(), '/api/health')).json();
+    expect(health.status).toBe('ok');
+    expect(health.github.requests).toBeGreaterThan(0);
   });
 });

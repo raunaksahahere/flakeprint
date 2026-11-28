@@ -21,3 +21,11 @@ export { snapshotPath, parseSnapshotPath, encodeSnapshot, decodeSnapshot, planCo
 export type { CompactionPlan, DeletionFilter } from './snapshot.ts';
 export { detectRenames, applyRenames, similarity } from './renames.ts';
 export type { Rename } from './renames.ts';
+export { periodSeries, periodKey, compareBy, beforeAfter, filterShards, toCsv, statsRow, lineDiff } from './analytics.ts';
+export type { Period, PeriodRow, GroupRow, AnalyticsFilter } from './analytics.ts';
+export { parseCodeowners, ownersFor, teamsOf } from './codeowners.ts';
+export type { OwnerRule } from './codeowners.ts';
+export { categorize, patternSummary, recommend, recoveryVerified, compareExecutions, evidenceCapsule, capsulePath, flakeDebt } from './insights.ts';
+export type { PatternCategory, PatternSummary, Recommendation, Advice, AttemptComparison, EvidenceCapsule, FlakeDebtItem } from './insights.ts';
+export { scanWorkflow, suggestStep, frameworkHint } from './setup.ts';
+export type { WorkflowScan } from './setup.ts';

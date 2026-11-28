@@ -36,7 +36,20 @@ sock.addEventListener('message', (e) => { const m = JSON.parse(String(e.data)); 
 const cdp = (method: string, params: object = {}) => new Promise<any>((r) => { const n = ++id; pending.set(n, r); sock.send(JSON.stringify({ id: n, method, params })); });
 await cdp('Network.enable');
 await cdp('Network.setCookie', { name: 'fp_session', value: session, url: base });
-for (const [name, path, scheme] of [['repos', '/repos', 'light'], ['run', `/repos/acme/shop/runs/${RUN_ID}`, 'light'], ['run-dark', `/repos/acme/shop/runs/${RUN_ID}`, 'dark']] as const) {
+const csv = await (await fetch(`${base}/api/repos/acme/shop/export?format=csv`, { headers: { cookie: `fp_session=${session}` } })).text();
+const flakyId = csv.split('\n').find((l) => l.includes('demo flaky'))!.split(',')[1];
+const PAGES = [
+  ['repos', '/repos', 'light'],
+  ['run', `/repos/acme/shop/runs/${RUN_ID}`, 'light'],
+  ['run-dark', `/repos/acme/shop/runs/${RUN_ID}`, 'dark'],
+  ['overview', '/repos/acme/shop', 'light'],
+  ['tests-flaky', '/repos/acme/shop/tests?state=flaky', 'light'],
+  ['test', `/repos/acme/shop/tests/${flakyId}`, 'light'],
+  ['test-dark', `/repos/acme/shop/tests/${flakyId}`, 'dark'],
+  ['analytics', '/repos/acme/shop/analytics?period=day', 'light'],
+  ['setup', '/repos/acme/shop/setup', 'light'],
+] as const;
+for (const [name, path, scheme] of PAGES) {
   await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
   await cdp('Page.navigate', { url: base + path });
   await sleep(3000);

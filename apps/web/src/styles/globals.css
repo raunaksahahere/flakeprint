@@ -13,3 +13,23 @@ th, td { border: 1px solid #8884; padding: 4px 8px; text-align: left; vertical-a
 details { margin: 10px 0; }
 summary { cursor: pointer; }
 .jobs ol { margin: 4px 0 8px; }
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+.skip { position: absolute; left: -9999px; }
+.skip:focus { left: 8px; top: 8px; padding: 4px 8px; background: Canvas; border: 1px solid; }
+.tabs { margin: 0 0 12px; }
+.tabs a { margin-right: 10px; }
+.tabs a[aria-current="page"] { font-weight: bold; text-decoration: none; }
+.filters { margin: 8px 0; }
+.chart { vertical-align: middle; overflow: visible; }
+.chart .pass { fill: none; stroke: currentColor; stroke-opacity: .5; }
+.chart .fail, .chart circle.fail { fill: #d33; stroke: #d33; }
+.chart .bar { fill: currentColor; fill-opacity: .35; }
+button.link { background: none; border: 0; padding: 0; font: inherit; font-weight: bold; cursor: pointer; color: inherit; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+.diff { font-family: ui-monospace, monospace; font-size: 13px; white-space: pre-wrap; border: 1px solid #8884; padding: 6px; max-height: 360px; overflow: auto; }
+.diff .add { background: #2a63; }
+.diff .del { background: #d333; }
+kbd { border: 1px solid #8888; border-radius: 3px; padding: 0 4px; font-size: 12px; }
+.theme { font-size: 13px; }
+:focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }

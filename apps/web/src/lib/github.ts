@@ -229,6 +229,29 @@ export class GitHubClient {
     return this.request<{ tree: Array<{ path: string; type: string; sha: string }>; truncated: boolean }>(`/repos/${enc(owner)}/${enc(repo)}/git/trees/${enc(sha)}?recursive=1`);
   }
 
+  /** A text file from the default branch (or `ref`), or undefined when it does not exist. */
+  async getTextFile(owner: string, repo: string, path: string, ref?: string): Promise<string | undefined> {
+    try {
+      const body = await this.request<{ content?: string; encoding?: string; type?: string }>(`/repos/${enc(owner)}/${enc(repo)}/contents/${path.split('/').map(enc).join('/')}${ref ? `?ref=${enc(ref)}` : ''}`);
+      if (body.type !== 'file' || body.encoding !== 'base64' || !body.content) return undefined;
+      return Buffer.from(body.content, 'base64').toString('utf8');
+    } catch (e) {
+      if (e instanceof GitHubError && (e.status === 404 || e.status === 403)) return undefined;
+      throw e;
+    }
+  }
+
+  /** Directory listing (contents API), or [] when missing. */
+  async listDir(owner: string, repo: string, path: string): Promise<Array<{ name: string; path: string; type: string }>> {
+    try {
+      const body = await this.request<Array<{ name: string; path: string; type: string }>>(`/repos/${enc(owner)}/${enc(repo)}/contents/${path.split('/').map(enc).join('/')}`);
+      return Array.isArray(body) ? body : [];
+    } catch (e) {
+      if (e instanceof GitHubError && (e.status === 404 || e.status === 403)) return [];
+      throw e;
+    }
+  }
+
   async getBlob(owner: string, repo: string, sha: string): Promise<Buffer> {
     const k = `${owner}/${repo}/${sha}`.toLowerCase();
     const hit = blobCache.get(k);
