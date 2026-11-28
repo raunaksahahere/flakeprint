@@ -14,6 +14,8 @@ export const CLIENT_SECRET = 'test-client-secret';
 export const OWNER = 'acme';
 export const SHA = 'c0ffee0000000000000000000000000000000001';
 export const RUN_ID = 9001;
+export const ADMIN_KEY = 'test-admin-key-must-never-reach-the-browser';
+export const FLAKY_ID = '0123abcd0123abcd';
 
 export interface MockJobPhase {
   status: 'queued' | 'in_progress' | 'completed';
@@ -41,6 +43,10 @@ export interface MockState {
   refreshTokens: Set<string>;
   /** Files on the default branch (contents API). */
   files: Map<string, string>;
+  /** Login returned by /user (default octo-dev). */
+  login?: string;
+  /** Fake backend admin API (/backend/api/v1/admin/…, sync, stress, fix). */
+  admin: { storage: boolean; settings: { fixPrLimit: number; autoFix: boolean }; requests: Array<{ method: string; path: string; auth?: string; admin?: string; body: string }> };
 }
 
 function etagOf(body: string) {
@@ -130,6 +136,7 @@ export async function startMockGitHub(): Promise<{ state: MockState; close: () =
       ['.github/CODEOWNERS', '* @acme/everyone\ntest/ @acme/qa\n'],
       ['.github/workflows/ci.yml', 'name: ci\non: [push]\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v7\n      - id: tests\n        run: npm test\n'],
     ]),
+    admin: { storage: true, settings: { fixPrLimit: 3, autoFix: false }, requests: [] },
   };
 
   const server = createServer(async (req, res) => {
@@ -182,10 +189,42 @@ export async function startMockGitHub(): Promise<{ state: MockState; close: () =
       return send(req, res, 200, { aiStatus: 'up', model: 'gemini-3.8-flash', servedBy: 'gemini-3.8-flash', disclaimer: 'AI-generated hypotheses. Not a diagnosis.', ai: { summary: `Evidence for ${body.facts.test.name} in ${body.repo}.`, hypotheses: [{ cause: 'Webhook arrives after the 500 ms timeout', supportingEvidence: ['fails on attempt 1 only'], evidenceAgainst: [], likelihood: 'plausible' }], investigationSteps: ['Log webhook arrival time'], confidence: 'low', caveats: ['one commit'] } }, state);
     }
 
+    // ---- fake Flakeprint backend (admin API, needs the admin key + an admin login) ----
+    if (path.startsWith('/backend/api/v1/admin/') || /^\/backend\/api\/v1\/repos\/[^/]+\/[^/]+\/(sync|stress|tests\/[^/]+\/fix)$/.test(path)) {
+      const body = await readBody(req);
+      const admin = req.headers['x-flakeprint-admin'] as string | undefined;
+      state.admin.requests.push({ method: req.method ?? 'GET', path: path + url.search, ...(auth ? { auth } : {}), ...(admin ? { admin } : {}), body });
+      if (auth !== `Bearer ${ADMIN_KEY}`) return send(req, res, 401, { error: 'bad admin key' }, state);
+      if (admin !== 'octo-dev') return send(req, res, 403, { error: `${admin} is not an admin` }, state);
+      const p = path.slice('/backend'.length);
+      if (p === '/api/v1/admin/repos') {
+        return send(req, res, 200, { repos: [{ repo: `${OWNER}/shop`, tracked: 3, flaky: 1, broken: 1, critical: 0, ciMinutesLost: 12.5, lastRecordedAt: '2026-11-28T10:02:00.000Z', flakyTests: [{ idHash: FLAKY_ID, name: 'payment webhook arrives before timeout', file: 'test/demo.test.js', health: 'flaky', flakeRate: '34%' }] }] }, state);
+      }
+      if (p === '/api/v1/admin/logs') {
+        return send(req, res, 200, {
+          stressRuns: [{ repo: `${OWNER}/shop`, runId: 555, url: `${state.baseUrl}/${OWNER}/shop/actions/runs/555`, status: 'completed', conclusion: 'success', ref: 'main', createdAt: '2026-11-28T11:00:00Z' }],
+          fixes: [{ repo: `${OWNER}/shop`, kind: 'pr', number: 42, url: `${state.baseUrl}/${OWNER}/shop/pull/42`, title: 'Fix flaky webhook test', state: 'open', draft: true, idHash: FLAKY_ID, createdAt: '2026-11-28T12:00:00Z' }],
+          errors: url.searchParams.get('repo') ? [] : ['other/lib: token cannot read pull requests'],
+        }, state);
+      }
+      if (p === '/api/v1/admin/settings') {
+        if (req.method === 'PUT') {
+          if (!state.admin.storage) return send(req, res, 409, { error: 'settings storage is not configured on the backend' }, state);
+          state.admin.settings = { ...state.admin.settings, ...(JSON.parse(body) as object) };
+        }
+        return send(req, res, 200, { settings: state.admin.settings, stored: state.admin.storage, source: state.admin.storage ? 'database' : null }, state);
+      }
+      if (p === '/api/v1/admin/token-check') return send(req, res, 200, { repo: url.searchParams.get('repo'), checks: [{ permission: 'actions: write', ok: true, detail: 'can dispatch workflows' }, { permission: 'pull_requests: write', ok: false, detail: 'missing: cannot open fix PRs' }] }, state);
+      if (p.endsWith('/sync')) return send(req, res, 202, { job: 7 }, state);
+      if (p.endsWith('/stress')) return send(req, res, 202, { job: 8, note: 'dispatches stress.yml' }, state);
+      if (p.endsWith('/fix')) return send(req, res, 200, { kind: 'pr', url: `${state.baseUrl}/${OWNER}/shop/pull/43`, reason: 'draft PR with a longer timeout' }, state);
+      return send(req, res, 404, { error: 'not found' }, state);
+    }
+
     // ---- api.github.com ----
     const token = auth?.replace(/^Bearer /, '');
     if (!token || !state.tokens.has(token)) return send(req, res, 401, { message: 'Bad credentials' }, state);
-    if (path === '/user') return send(req, res, 200, { login: 'octo-dev', id: 42, avatar_url: `${state.baseUrl}/avatar.png`, name: 'Octo Dev' }, state);
+    if (path === '/user') return send(req, res, 200, { login: state.login ?? 'octo-dev', id: 42, avatar_url: `${state.baseUrl}/avatar.png`, name: 'Octo Dev' }, state);
     if (path === '/user/installations') {
       const ids = Object.keys(state.installations).map(Number);
       return send(req, res, 200, { total_count: ids.length, installations: ids.map((id) => ({ id, account: { login: id === 1 ? OWNER : 'other' } })) }, state);
