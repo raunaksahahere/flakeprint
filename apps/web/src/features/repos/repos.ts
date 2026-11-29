@@ -7,6 +7,7 @@ export interface AccessibleRepo {
   private: boolean;
   htmlUrl: string;
   installationId: number;
+  pushedAt?: string | undefined;
 }
 
 /**
@@ -22,7 +23,7 @@ export async function accessibleRepos(gh: GitHubClient): Promise<AccessibleRepo[
     for (const r of repos) {
       const k = r.full_name.toLowerCase();
       if (!byName.has(k)) {
-        byName.set(k, { fullName: r.full_name, owner: r.owner.login, name: r.name, private: r.private, htmlUrl: r.html_url, installationId: inst.id });
+        byName.set(k, { fullName: r.full_name, owner: r.owner.login, name: r.name, private: r.private, htmlUrl: r.html_url, installationId: inst.id, pushedAt: r.pushed_at ?? r.updated_at ?? undefined });
       }
     }
   }

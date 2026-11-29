@@ -32,6 +32,8 @@ export interface Repo {
   private: boolean;
   html_url: string;
   default_branch: string;
+  pushed_at?: string | null;
+  updated_at?: string | null;
 }
 
 export interface Installation {

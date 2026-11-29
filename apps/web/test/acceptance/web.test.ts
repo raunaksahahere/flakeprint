@@ -304,6 +304,22 @@ describe('dashboard v2', () => {
     expect(home).toContain('Projects Home');
     expect(home).toContain('Latest Cross-Project Findings');
     expect(home).toContain('No flakeprint-data branch yet');
+    expect(home).toContain('project-card lime');
+    expect(home).toContain('Unadded Projects');
+    expect(home).toContain('project-card unadded');
+    expect(home).not.toContain('Open setup');
+    expect(home).toContain('Setup Flakeprint →');
+    expect(home.indexOf('Tested Projects')).toBeLessThan(home.indexOf('Unadded Projects'));
+
+    const prevInst = [...state.installations[1]!];
+    state.installations[1] = [...prevInst, 'acme/u1', 'acme/u2', 'acme/u3', 'acme/u4', 'acme/u5'];
+    try {
+      const cappedHome = await page('/repos');
+      expect(cappedHome).toContain('recent 4 of 7');
+      expect(cappedHome.match(/class="project-card unadded"/g)).toHaveLength(4);
+    } finally {
+      state.installations[1] = prevInst;
+    }
 
     // Live log API: workflow runs + recorded attempts; same access rules as every repo route.
     const logs = await get(jar, '/api/repos/acme/shop/logs');
@@ -686,16 +702,18 @@ describe('repo actions (user token, write access only)', () => {
 
   it('fp_prefs: own limit, validated on save and on read', async () => {
     const jar = await signIn();
-    const html = await page(jar, '/repos');
+    expect(await page(jar, '/repos')).not.toContain('fixPrLimit');
+    const overviewPath = `/repos/${OWNER}/shop`;
+    const html = await page(jar, overviewPath);
     expect(html).toMatch(/name="fixPrLimit"[^>]*value="10"/);
-    expect((await submit(jar, html, '/repos', 'Save fix PR limit', { fixPrLimit: '51' })).html).toContain('Max open fix PRs must be a whole number from 0 to 50.');
-    expect((await submit(jar, html, '/repos', 'Save fix PR limit', { fixPrLimit: '2.5' })).html).toContain('Max open fix PRs must be a whole number from 0 to 50.');
+    expect((await submit(jar, html, overviewPath, 'Save fix PR limit', { fixPrLimit: '51' })).html).toContain('Max open fix PRs must be a whole number from 0 to 50.');
+    expect((await submit(jar, html, overviewPath, 'Save fix PR limit', { fixPrLimit: '2.5' })).html).toContain('Max open fix PRs must be a whole number from 0 to 50.');
     expect(jar.cookies.has('fp_prefs')).toBe(false);
-    expect((await submit(jar, html, '/repos', 'Save fix PR limit', { fixPrLimit: '4' })).html).toContain('Saved: at most 4 open fix PRs');
+    expect((await submit(jar, html, overviewPath, 'Save fix PR limit', { fixPrLimit: '4' })).html).toContain('Saved: at most 4 open fix PRs');
     expect(jar.cookies.get('fp_prefs')).toBe('4');
-    expect(await page(jar, '/repos')).toMatch(/name="fixPrLimit"[^>]*value="4"/);
+    expect(await page(jar, overviewPath)).toMatch(/name="fixPrLimit"[^>]*value="4"/);
     jar.cookies.set('fp_prefs', 'not-a-number');
-    expect(await page(jar, '/repos')).toMatch(/name="fixPrLimit"[^>]*value="10"/);
+    expect(await page(jar, overviewPath)).toMatch(/name="fixPrLimit"[^>]*value="10"/);
   });
 
   it('propose fix: AI down writes nothing; happy path opens a labelled draft PR; then dedupe', async () => {
@@ -749,8 +767,9 @@ describe('repo actions (user token, write access only)', () => {
     // Three open fix PRs by this user (other tests), one by someone else; limit 2.
     const mine = (n: number, login = 'octo-dev') => ({ number: n, title: 't', body: `<!-- flakeprint-fix:other${n} -->`, state: 'open' as const, draft: true, pull_request: { merged_at: null }, user: { login }, labels: [{ name: 'flakeprint-fix' }], html_url: `${state.baseUrl}/acme/shop/pull/${n}`, created_at: '2026-11-28T12:00:00Z' });
     state.issues = [mine(1), mine(2), mine(3), mine(4, 'other-dev')];
-    const prefs = await page(jar, '/repos');
-    await submit(jar, prefs, '/repos', 'Save fix PR limit', { fixPrLimit: '2' });
+    const overviewPath = `/repos/${OWNER}/shop`;
+    const prefs = await page(jar, overviewPath);
+    await submit(jar, prefs, overviewPath, 'Save fix PR limit', { fixPrLimit: '2' });
     const before = githubWrites().length;
     const limited = await submit(jar, html, testPath, fixButton);
     expect(limited.html).toContain('You have 3 open fix PRs (limit 2). Close or merge some, or raise your limit.');
@@ -764,7 +783,7 @@ describe('repo actions (user token, write access only)', () => {
     expect(githubWrites().length).toBe(before);
     state.searchOpenFixPrs = 0;
 
-    await submit(jar, prefs, '/repos', 'Save fix PR limit', { fixPrLimit: '10' });
+    await submit(jar, prefs, overviewPath, 'Save fix PR limit', { fixPrLimit: '10' });
     state.issues = [];
     state.fixAnswer = { aiStatus: 'up', model: 'm', disclaimer: '', fix: { summary: 'Wait longer', edits: [{ search: '500', replace: '5000' }], rationale: 'r', confidence: 'low' } };
     state.failures['POST /repos/acme/shop/pulls'] = 403;

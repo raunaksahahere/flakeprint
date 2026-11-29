@@ -1785,8 +1785,16 @@ pre {
   margin-top: 2px;
 }
 
+.project-card.lime {
+  background: var(--lime);
+}
+
 .project-card.lime .project-card-suite {
   color: rgba(22, 26, 29, 0.72);
+}
+
+.project-card.unadded {
+  border: 1.5px dashed #cfcec6;
 }
 
 .project-metrics {
@@ -3544,6 +3552,21 @@ a.new-space-btn {
 }
 .rerun-panel [role='status'] {
   font-size: 12.5px;
+}
+.rerun-panel-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.rerun-panel-main {
+  flex: 1 1 360px;
+  min-width: 0;
+}
+.rerun-panel-prefs {
+  flex: 0 0 auto;
+  margin-left: auto;
 }
 
 /* Setup Flakeprint: top-bar button and its result. */

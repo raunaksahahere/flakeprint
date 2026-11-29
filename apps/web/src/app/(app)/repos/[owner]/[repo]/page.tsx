@@ -1,5 +1,5 @@
 import { DEFAULT_CLASSIFY_OPTIONS } from '@flakeprint/core';
-import { RerunTests, SetupFlakeprint, SetupTopAction, setupStatus } from '@/features/actions/sections';
+import { FixPrefs, RerunTests, SetupFlakeprint, SetupTopAction, setupStatus } from '@/features/actions/sections';
 import { AttemptActivity } from '@/features/dashboard/AttemptActivity';
 import type { AttemptBar } from '@/features/dashboard/AttemptActivity';
 import { CommitFindings } from '@/features/dashboard/CommitFindings';
@@ -144,17 +144,24 @@ export default async function RepoOverviewPage({ params }: { params: Promise<{ o
           <>
             {lastRun ? (
               <section className="panel-white product-page rerun-panel no-print" aria-label="Re-run tests">
-                <h2 className="block-title" style={{ margin: '0 0 4px' }}>
-                  Re-run tests
-                </h2>
-                <p className="greeting-sub" style={{ margin: '0 0 6px' }}>
-                  Latest recorded run:{' '}
-                  <a href={`${base}/runs/${lastRun.id}`}>
-                    {lastRun.name ?? 'workflow'} #{lastRun.run_number}
-                  </a>{' '}
-                  · attempt {lastRun.run_attempt} · commit <code>{lastRun.head_sha.slice(0, 7)}</code> · {lastRun.status === 'completed' ? (lastRun.conclusion ?? 'completed') : (lastRun.status ?? 'queued')}. Other runs can be re-run from <a href={`${base}/runs`}>Workflow Runs</a>.
-                </p>
-                <RerunTests gh={gh} owner={owner} repo={repo} run={lastRun} />
+                <div className="rerun-panel-row">
+                  <div className="rerun-panel-main">
+                    <h2 className="block-title" style={{ margin: '0 0 4px' }}>
+                      Re-run tests
+                    </h2>
+                    <p className="greeting-sub" style={{ margin: '0 0 6px' }}>
+                      Latest recorded run:{' '}
+                      <a href={`${base}/runs/${lastRun.id}`}>
+                        {lastRun.name ?? 'workflow'} #{lastRun.run_number}
+                      </a>{' '}
+                      · attempt {lastRun.run_attempt} · commit <code>{lastRun.head_sha.slice(0, 7)}</code> · {lastRun.status === 'completed' ? (lastRun.conclusion ?? 'completed') : (lastRun.status ?? 'queued')}. Other runs can be re-run from <a href={`${base}/runs`}>Workflow Runs</a>.
+                    </p>
+                    <RerunTests gh={gh} owner={owner} repo={repo} run={lastRun} />
+                  </div>
+                  <div className="rerun-panel-prefs">
+                    <FixPrefs />
+                  </div>
+                </div>
               </section>
             ) : null}
 
