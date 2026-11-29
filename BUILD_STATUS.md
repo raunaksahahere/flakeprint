@@ -350,3 +350,8 @@ Owner to do:
 - **Owner action needed:** add *Workflows: Read & write* to the GitHub App, and installation owners must approve it. Without it the button reports "needs Workflows: Read & write" and deletes the empty branch it created.
 - `GitHubClient.request/send` now allow `DELETE`.
 - Tests: 6 planner unit tests (`test/unit/setupPlan.test.ts`) + 1 acceptance test (PR opened with the user token, file content, duplicate PR, missing Workflows permission, no push access, already set up, a repo with no workflows). `pnpm check` passes: 275 tests.
+
+### Session 7d, 2026-11-29: landing redesign (PR #5) reviewed and merged
+- Teammate's PR #5 (new landing: hero with dissolve logo, problem/engine/workspace/playground/closing sections, `lucide-react`) reviewed: GitHub-only sign-in kept, signed-in → Open Dashboard, alerts kept, demo numbers labelled DEMO DATA, CI green. Merged.
+- Follow-up fixes (branch `fix/landing-review`): playground terminal used a non-existent `flakeprint inspect` → real `flakeprint stress --runs 3 -- …`; workspace preview nav listed pages that don't exist (Fingerprints, Reliability, Integrations) → the real dashboard pages; preview state FAILED → BROKEN (a real state); restored the "writes only when someone with write access clicks an action, nothing merged automatically" note; pinned `lucide-react` to exact 1.82.0 like every other dependency; removed a stray BOM in `DissolveLogo.tsx`.
+- Not changed, worth a later cleanup: `styles/landing.css` repeats some blocks (`body`, `footer` are defined several times); it only loads on the landing route.
