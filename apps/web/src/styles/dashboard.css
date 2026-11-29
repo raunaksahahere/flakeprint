@@ -1810,17 +1810,16 @@ pre {
   padding: 7px 14px;
   border-radius: 999px;
   border: 1.5px solid #141414;
-  background: var(--bg-white);
-  color: #15803d;
+  background: var(--lime);
+  color: #141414;
   font-size: 12.5px;
   font-weight: 700;
   cursor: pointer;
-  transition: background 140ms ease, transform 140ms ease;
+  transition: filter 140ms ease, transform 140ms ease;
 }
 
 .more-projects-btn:hover {
-  background: var(--lime);
-  color: #141414;
+  filter: brightness(0.95);
   transform: translateY(-1px);
 }
 
@@ -1836,11 +1835,16 @@ pre {
 }
 
 .project-metrics > span:last-child {
-  color: #15803d;
+  background: var(--lime);
+  color: #141414;
+  border: 1px solid #141414;
+  border-radius: 999px;
+  padding: 2px 9px;
 }
 
 .project-card.lime .project-metrics > span:last-child {
-  color: #14532d;
+  background: #141414;
+  color: var(--lime);
 }
 
 /* Landing Page */
@@ -3238,13 +3242,19 @@ a.proj-dropdown-item {
   white-space: nowrap;
 }
 a.work-title {
-  display: block;
-  color: #15803d;
+  display: inline-block;
+  background: var(--lime);
+  color: #141414;
+  padding: 1px 6px;
+  border-radius: 6px;
 }
 a.ev-link,
 .center-canvas .greeting-sub a,
 .center-canvas .panel-white a:not(.new-space-btn):not(.project-card):not(.feed-row) {
-  color: #15803d;
+  background: var(--lime);
+  color: #141414;
+  padding: 1px 6px;
+  border-radius: 6px;
 }
 a.work-title:hover,
 a.ev-link:hover,
@@ -3370,7 +3380,10 @@ a.new-space-btn {
 .product-page a {
   text-decoration: none;
   font-weight: 600;
-  color: #15803d;
+  background: var(--lime);
+  color: #141414;
+  padding: 1px 6px;
+  border-radius: 6px;
 }
 .product-page ul,
 .product-page ol {
@@ -3514,6 +3527,9 @@ a.new-space-btn {
 }
 .product-page .tabs a {
   margin-right: 10px;
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
 }
 .product-page .tabs a[aria-current='page'] {
   color: var(--ink);
