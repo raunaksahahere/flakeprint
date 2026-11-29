@@ -276,7 +276,8 @@ export async function startMockGitHub(): Promise<{ state: MockState; close: () =
         if (req.method === 'PUT' && rest.startsWith('/contents/')) {
           const p = decodeURIComponent(rest.slice('/contents/'.length));
           const cur = state.files.get(p);
-          if (cur === undefined || body.sha !== gitBlobSha(Buffer.from(cur))) return send(req, res, 409, { message: 'sha does not match' }, state);
+          // Create (no sha, no file) or update (sha of the current file).
+          if (cur === undefined ? body.sha !== undefined : body.sha !== gitBlobSha(Buffer.from(cur))) return send(req, res, 409, { message: 'sha does not match' }, state);
           if (!state.branches.has(body.branch)) return send(req, res, 404, { message: 'Branch not found' }, state);
           const content = Buffer.from(body.content, 'base64').toString('utf8');
           state.commits.push({ branch: body.branch, path: p, content, sha: body.sha, message: body.message });
@@ -333,6 +334,15 @@ export async function startMockGitHub(): Promise<{ state: MockState; close: () =
           steps: ph.steps.map((s, i) => ({ ...s, number: i + 1, started_at: s.status === 'queued' ? null : '2026-11-28T10:00:00Z', completed_at: s.status === 'completed' ? '2026-11-28T10:00:30Z' : null })),
         };
         return send(req, res, 200, { total_count: 1, jobs: [job] }, state);
+      }
+      if (rest === '/contents') {
+        if (full !== `${OWNER}/shop`) return send(req, res, 404, { message: 'This repository is empty.' }, state);
+        const names = new Map<string, string>();
+        for (const k of state.files.keys()) {
+          const [first, ...more] = k.split('/');
+          names.set(first!, more.length ? 'dir' : 'file');
+        }
+        return send(req, res, 200, [...names].map(([name, type]) => ({ name, path: name, type })), state);
       }
       if (rest.startsWith('/contents/')) {
         if (full !== `${OWNER}/shop`) return send(req, res, 404, { message: 'Not Found' }, state);

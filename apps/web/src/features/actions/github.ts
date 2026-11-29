@@ -2,7 +2,9 @@ import 'server-only';
 import { GitHubError } from '@/lib/github';
 import type { GitHubClient, Repo } from '@/lib/github';
 import { FIX_LABEL, STRESS_WORKFLOW } from './fix';
-import { SETUP_MARKER } from './setupPlan';
+import { SETUP_MARKER, runsTests } from './setupPlan';
+import { PROJECT_TEXT_FILES } from './setupNew';
+import type { ProjectFiles } from './setupNew';
 
 const enc = encodeURIComponent;
 export const repoApi = (owner: string, repo: string) => `/repos/${enc(owner)}/${enc(repo)}`;
@@ -101,4 +103,30 @@ export async function readWorkflows(gh: GitHubClient, owner: string, repo: strin
 export async function findSetupPr(gh: GitHubClient, owner: string, repo: string): Promise<{ number: number; html_url: string } | undefined> {
   const prs = await gh.request<Array<{ number: number; html_url: string; body?: string | null }>>(`${repoApi(owner, repo)}/pulls?state=open&per_page=100`, { cache: false });
   return prs.find((p) => p.body?.includes(SETUP_MARKER));
+}
+
+/** Root names (directories end with `/`) and the few root files the setup needs to choose a test command. */
+export async function readProject(gh: GitHubClient, owner: string, repo: string, ref: string): Promise<ProjectFiles> {
+  let entries: Array<{ name: string; type: string }> = [];
+  try {
+    const b = await gh.request<Array<{ name: string; type: string }>>(`${repoApi(owner, repo)}/contents?ref=${enc(ref)}`, { cache: false });
+    entries = Array.isArray(b) ? b : [];
+  } catch (e) {
+    if (!(e instanceof GitHubError && (e.status === 404 || e.status === 403))) throw e; // 404: empty repository
+  }
+  const root = entries.map((x) => (x.type === 'dir' ? `${x.name}/` : x.name));
+  const text: Record<string, string> = {};
+  await Promise.all(
+    PROJECT_TEXT_FILES.filter((f) => root.includes(f)).map(async (f) => {
+      const t = await gh.getTextFile(owner, repo, f, ref);
+      if (t !== undefined) text[f] = t;
+    }),
+  );
+  return { root, text, defaultBranch: ref };
+}
+
+/** Everything "Setup Flakeprint" plans from: the workflows, and the project root only when no workflow runs tests. */
+export async function readSetupInputs(gh: GitHubClient, owner: string, repo: string, ref: string): Promise<{ files: WorkflowFile[]; project: ProjectFiles | undefined }> {
+  const files = await readWorkflows(gh, owner, repo, ref);
+  return { files, project: runsTests(files) ? undefined : await readProject(gh, owner, repo, ref) };
 }

@@ -5,7 +5,7 @@ import { backendConfig } from '@/features/history/backend';
 import type { GitHubClient, WorkflowRun } from '@/lib/github';
 import { ActionForm } from './ActionForm';
 import { proposeFix, rerunTests, runStress, savePrefs, setupFlakeprint, syncRepo } from './actions';
-import { findSetupPr, readWorkflows } from './github';
+import { findSetupPr, readSetupInputs } from './github';
 import { planSetup } from './setupPlan';
 import { SetupPill } from './SetupPill';
 import { MAX_FIX_LINES, PREFS_COOKIE, STRESS_WORKFLOW, readFixLimit, safeRepoPath } from './fix';
@@ -197,7 +197,7 @@ export async function setupStatus(gh: GitHubClient, owner: string, repo: string)
   if ('error' in a) return { kind: 'error', message: `Could not check your access to ${owner}/${repo}: ${a.error}` };
   let pr, plan;
   try {
-    [pr, plan] = await Promise.all([findSetupPr(gh, owner, repo), readWorkflows(gh, owner, repo, a.defaultBranch).then((f) => planSetup(f))]);
+    [pr, plan] = await Promise.all([findSetupPr(gh, owner, repo), readSetupInputs(gh, owner, repo, a.defaultBranch).then((i) => planSetup(i.files, i.project))]);
   } catch (e) {
     return { kind: 'error', message: `Could not read the workflows of ${owner}/${repo}: ${(e as Error).message}` };
   }
@@ -234,7 +234,7 @@ export async function SetupFlakeprint({ gh, owner, repo, status }: { gh: GitHubC
   return (
     <ActionForm action={setupFlakeprint} label="Setup Flakeprint" name={`Setup Flakeprint on ${owner}/${repo}`}>
       <Hidden owner={owner} repo={repo} />
-      Opens a pull request with your GitHub account that edits <code>{plan.path}</code>:
+      Opens a pull request with your GitHub account that {plan.create ? 'creates' : 'edits'} <code>{plan.path}</code>:
       <ul>
         {plan.changes.map((c) => (
           <li key={c}>{c.replace(/`/g, '')}</li>

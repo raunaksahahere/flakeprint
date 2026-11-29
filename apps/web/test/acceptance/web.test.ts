@@ -540,7 +540,7 @@ describe('repo actions (user token, write access only)', () => {
 
       // A repository with no workflow files explains why instead of offering the button.
       const api = await page(jar, '/repos/acme/api');
-      expect(api).toContain('Automatic setup is not possible: there are no workflow files in .github/workflows');
+      expect(api).toContain('Automatic setup is not possible: there are no workflow files yet, and Flakeprint could not tell how this repository runs its tests');
       expect(api).toContain('Copy the YAML yourself');
       expect(api).not.toContain('aria-label="Setup Flakeprint on');
 
@@ -615,6 +615,46 @@ describe('repo actions (user token, write access only)', () => {
       state.files.set(CI, original);
       state.issues = issues;
       state.noPush.delete('acme/shop');
+      for (const b of [...state.branches.keys()]) if (b.startsWith('flakeprint/setup')) state.branches.delete(b);
+    }
+  });
+
+  it('Setup Flakeprint without any workflow: creates a tests workflow chosen from the project files', async () => {
+    const SETUP = '/repos/acme/shop/setup';
+    const BUTTON = 'Setup Flakeprint on acme/shop';
+    const CI = '.github/workflows/ci.yml';
+    const original = state.files.get(CI)!;
+    const issues = state.issues;
+    state.issues = [];
+    state.files.delete(CI);
+    state.files.set('package.json', JSON.stringify({ scripts: { test: 'vitest run' }, devDependencies: { vitest: '4.0.0' } }));
+    state.files.set('package-lock.json', '{}');
+    try {
+      const jar = await signIn();
+      const html = await page(jar, SETUP);
+      expect(html).toContain('creates <code>.github/workflows/flakeprint.yml</code>');
+      expect(html).toContain('Node.js (npm)');
+      expect(await page(jar, '/repos/acme/shop')).toContain(`aria-label="${BUTTON}"`);
+
+      const before = state.writes.length;
+      const r = await submit(jar, html, SETUP, BUTTON);
+      expect(r.html).toMatch(/"ok":true,"message":"Opened pull request #\d+: creates `.github\/workflows\/flakeprint.yml`/);
+      const w = state.writes.slice(before);
+      expect(w.map((x) => `${x.method} ${x.path}`)).toEqual(['POST /repos/acme/shop/git/refs', 'PUT /repos/acme/shop/contents/.github/workflows/flakeprint.yml', 'POST /repos/acme/shop/pulls']);
+      expect(w[1]!.body.sha).toBeUndefined();
+      const wf = Buffer.from(w[1]!.body.content, 'base64').toString('utf8');
+      expect(wf).toContain('uses: actions/checkout@v7');
+      expect(wf).toContain('run: npm ci');
+      expect(wf).toContain('npx vitest run --reporter=default --reporter=junit --outputFile.junit=reports/junit.xml');
+      expect(wf).toContain('uses: raunaksahahere/flakeprint@v0');
+      expect(w[2]!.body).toMatchObject({ title: 'Add a tests workflow with Flakeprint', head: 'flakeprint/setup', base: 'main' });
+      expect(w[2]!.body.body).toContain('The checks on this pull request run the new workflow');
+    } finally {
+      state.files.set(CI, original);
+      state.files.delete('package.json');
+      state.files.delete('package-lock.json');
+      state.files.delete('.github/workflows/flakeprint.yml');
+      state.issues = issues;
       for (const b of [...state.branches.keys()]) if (b.startsWith('flakeprint/setup')) state.branches.delete(b);
     }
   });
