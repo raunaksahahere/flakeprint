@@ -150,12 +150,7 @@ export function LandingPage({ signInHref, signedInAs, error, configError }: Land
             </p>
 
             <div className="hero-actions">
-              {dashboardHref ? (
-                <a className="fp-workspace-entry" href={dashboardHref}>
-                  {signedInAs ? 'Open workspace ↗' : 'Open workspace · Sign in ↗'}
-                </a>
-              ) : null}
-              <a href="#simulation" className="primary">
+              <a href={dashboardHref ?? '/repos'} className="primary">
                 Explore Flakeprint <ArrowUpRight size={19} />
               </a>
 
