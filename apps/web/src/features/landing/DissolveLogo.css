@@ -1,0 +1,426 @@
+﻿.hero {
+  position: relative;
+  isolation: isolate;
+  display: flex !important;
+  align-items: center;
+  min-height: calc(100svh - 82px);
+  overflow: hidden;
+  background: #F2F0E8;
+}
+
+.hero-copy {
+  position: relative;
+  width: 100%;
+  max-width: 1150px;
+}
+
+.hero h1 {
+  position: relative;
+  font-size: clamp(65px, 9vw, 155px);
+  line-height: .98;
+  letter-spacing: -.075em;
+}
+
+.hero h1 .line {
+  display: block;
+  color: #20211E;
+}
+
+.hero h1 .accent-word {
+  color: #F50046;
+}
+
+.hero .headline-wrap {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.hero > .visual,
+.hero-blank-side,
+.logo-dissolve-layer {
+  display: none !important;
+}
+
+/* LARGE FLOATING LOGO */
+
+.dissolve-mascot {
+  --mouse-x: -2000px;
+  --mouse-y: -2000px;
+  --radius: 0px;
+
+  position: absolute;
+  z-index: 8;
+
+  width: clamp(420px, 48vw, 720px);
+  aspect-ratio: 1;
+
+  top: 49%;
+  left: 67%;
+
+  pointer-events: none;
+
+  animation: mascotFloating 8s ease-in-out infinite;
+  will-change: transform;
+}
+
+.dissolve-mascot img {
+  display: block;
+
+  width: 100%;
+  height: 100%;
+
+  object-fit: cover;
+  border-radius: 50%;
+
+  opacity: .86;
+
+  user-select: none;
+
+  -webkit-mask-image: radial-gradient(
+    circle at var(--mouse-x) var(--mouse-y),
+    transparent 0,
+    transparent calc(var(--radius) * .45),
+    rgba(0,0,0,.15) calc(var(--radius) * .60),
+    rgba(0,0,0,.45) calc(var(--radius) * .78),
+    black var(--radius)
+  );
+
+  mask-image: radial-gradient(
+    circle at var(--mouse-x) var(--mouse-y),
+    transparent 0,
+    transparent calc(var(--radius) * .45),
+    rgba(0,0,0,.15) calc(var(--radius) * .60),
+    rgba(0,0,0,.45) calc(var(--radius) * .78),
+    black var(--radius)
+  );
+}
+
+@keyframes mascotFloating {
+  0%, 100% {
+    transform: translate(-50%, -50%) translateY(-18px);
+  }
+
+  50% {
+    transform: translate(-50%, -50%) translateY(18px);
+  }
+}
+
+.hero-actions,
+.hero .technical {
+  position: relative;
+  z-index: 10;
+}
+
+@media (max-width: 1000px) {
+  .dissolve-mascot {
+    width: clamp(280px, 55vw, 520px);
+    left: 72%;
+    top: 45%;
+  }
+
+  .hero h1 {
+    font-size: clamp(58px, 11vw, 110px);
+  }
+}
+
+@media (max-width: 650px), (hover: none) {
+  .dissolve-mascot {
+    width: 280px;
+    opacity: .16;
+    left: 70%;
+    z-index: -1;
+  }
+
+  .hero h1 {
+    font-size: clamp(48px, 12vw, 75px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dissolve-mascot {
+    animation: none;
+    transform: translate(-50%, -50%);
+    opacity: .18;
+    z-index: -1;
+  }
+}
+
+/* CENTERED HERO WITH OVERLAPPING MASCOT */
+
+.hero {
+  position: relative;
+  display: flex !important;
+  justify-content: center;
+  align-items: center;
+  min-height: calc(100svh - 82px);
+  text-align: center;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.hero-copy {
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+.hero .eyebrow {
+  justify-content: center;
+  margin: 0 auto;
+}
+
+.hero .headline-wrap {
+  display: block;
+  width: 100%;
+  margin: 30px auto;
+}
+
+.hero h1 {
+  font-size: clamp(80px, 11vw, 175px);
+  line-height: .95;
+  letter-spacing: -.085em;
+  text-align: center;
+  margin: 25px auto;
+}
+
+.hero h2 {
+  text-align: center;
+  position: relative;
+}
+
+.hero p {
+  margin: 20px auto;
+  max-width: 570px;
+  text-align: center;
+}
+
+.hero-actions {
+  justify-content: center;
+}
+
+.hero .technical {
+  justify-content: center;
+}
+
+/* CENTER THE LOGO DIRECTLY OVER THE HEADLINE */
+
+.hero .dissolve-mascot {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  width: clamp(400px, 50vw, 760px);
+  aspect-ratio: 1;
+  z-index: 8;
+  pointer-events: none;
+  animation: centeredMascot 7s ease-in-out infinite;
+}
+
+.dissolve-mascot img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  opacity: .88;
+}
+
+@keyframes centeredMascot {
+  0%, 100% {
+    transform: translate(-50%, -50%) translateY(-14px);
+  }
+
+  50% {
+    transform: translate(-50%, -50%) translateY(14px);
+  }
+}
+
+.hero-actions,
+.hero .technical {
+  position: relative;
+  z-index: 12;
+}
+
+@media (max-width: 650px), (hover: none) {
+  .hero h1 {
+    font-size: clamp(48px, 13vw, 80px);
+  }
+
+  .hero .dissolve-mascot {
+    width: 300px;
+    left: 50%;
+    top: 35%;
+    opacity: .18;
+    z-index: -1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero .dissolve-mascot {
+    animation: none;
+    transform: translate(-50%, -50%);
+    opacity: .18;
+    z-index: -1;
+  }
+}
+
+
+/* ORIGINAL TEXT ALIGNMENT — CENTERED ANIMATED LOGO */
+
+.hero {
+  position: relative;
+  display: flex !important;
+  justify-content: flex-start;
+  align-items: center;
+  text-align: left;
+  padding: 70px 7%;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.hero-copy {
+  width: 100%;
+  max-width: 850px;
+  margin: 0;
+  text-align: left;
+}
+
+.hero .eyebrow {
+  justify-content: flex-start;
+  margin: 0;
+}
+
+.hero .headline-wrap {
+  width: fit-content;
+  max-width: 100%;
+  margin: 30px 0;
+}
+
+.hero h1 {
+  font-size: clamp(60px, 7.8vw, 122px);
+  line-height: .98;
+  letter-spacing: -.075em;
+  text-align: left;
+  margin: 25px 0;
+}
+
+.hero h2 {
+  text-align: left;
+}
+
+.hero p {
+  text-align: left;
+  margin: 20px 0;
+  max-width: 490px;
+}
+
+.hero-actions {
+  justify-content: flex-start;
+}
+
+.hero .technical {
+  justify-content: flex-start;
+}
+
+/* LOGO IN THE CENTER OF THE HERO */
+
+.hero .dissolve-mascot {
+  left: 50%;
+  top: 46%;
+  width: clamp(440px, 53vw, 780px);
+  z-index: 8;
+  pointer-events: none;
+  animation: centeredMascot 7s ease-in-out infinite;
+}
+
+.dissolve-mascot img {
+  opacity: .88;
+  border-radius: 50%;
+}
+
+.hero-actions,
+.hero .technical {
+  position: relative;
+  z-index: 12;
+}
+
+@media (max-width: 650px), (hover: none) {
+  .hero {
+    padding: 55px 6%;
+  }
+
+  .hero h1 {
+    font-size: clamp(46px, 12vw, 75px);
+  }
+
+  .hero .dissolve-mascot {
+    width: 300px;
+    left: 50%;
+    opacity: .18;
+    z-index: -1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero .dissolve-mascot {
+    animation: none;
+    transform: translate(-50%, -50%);
+    opacity: .18;
+    z-index: -1;
+  }
+}
+
+
+/* FINAL HERO LOGO POSITION */
+
+.hero {
+  text-align: left;
+}
+
+.hero-copy {
+  max-width: 52%;
+  position: relative;
+  z-index: 10;
+}
+
+.hero .dissolve-mascot {
+  left: 76%;
+  top: 50%;
+  width: clamp(300px, 39vw, 580px);
+  z-index: 1;
+  animation: centeredMascot 7s ease-in-out infinite;
+}
+
+.hero .dissolve-mascot img {
+  opacity: 1;
+  mask-image: none !important;
+  -webkit-mask-image: none !important;
+  box-shadow: none;
+  border-radius: 50%;
+}
+
+@media (max-width: 1000px) {
+  .hero {
+    flex-direction: column;
+    gap: 30px;
+  }
+
+  .hero-copy {
+    max-width: 100%;
+  }
+
+  .hero .dissolve-mascot {
+    position: relative;
+    left: auto;
+    top: auto;
+    width: min(80%, 420px);
+    opacity: 1;
+    order: 2;
+    animation: simpleFloat 7s ease-in-out infinite;
+  }
+}
+
+@keyframes simpleFloat {
+  0%, 100% { transform: translateY(-10px); }
+  50% { transform: translateY(10px); }
+}
+

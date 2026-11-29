@@ -1,6 +1,25 @@
 'use client';
 
-import { PipelineScrollytelling } from './PipelineScrollytelling';
+import { useState } from 'react';
+import { motion } from 'framer-motion';
+import {
+  ArrowUpRight,
+  ArrowRight,
+  GitFork,
+  Fingerprint,
+  Activity,
+  Terminal,
+  GitBranch,
+  ShieldCheck,
+  Play,
+  ScanLine,
+  CheckCircle2,
+  XCircle,
+  Menu,
+  X,
+} from 'lucide-react';
+import DeveloperDecor from './DeveloperDecor';
+import DissolveLogo from './DissolveLogo';
 
 interface LandingPageProps {
   /** GitHub sign-in (the dashboard's GitHub App OAuth). Undefined when the app is not configured. */
@@ -11,167 +30,460 @@ interface LandingPageProps {
   configError: string | undefined;
 }
 
-function GitHubMark() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                  <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
-                </svg>
-  );
-}
+const features = [
+  {
+    icon: Fingerprint,
+    title: 'Fingerprint failures',
+    desc: 'Identify recurring failure signatures across test executions.',
+  },
+  {
+    icon: Activity,
+    title: 'Detect instability',
+    desc: 'Separate flaky behaviour from genuine software failures.',
+  },
+  {
+    icon: GitBranch,
+    title: 'Trace every execution',
+    desc: 'Investigate failures across commits, environments and workflows.',
+  },
+  {
+    icon: ShieldCheck,
+    title: 'Restore confidence',
+    desc: 'Make your CI pipeline predictable and reliable again.',
+  },
+];
 
 export function LandingPage({ signInHref, signedInAs, error, configError }: LandingPageProps) {
+  const [run, setRun] = useState(0);
+  const [menu, setMenu] = useState(false);
+  const outcomes = ['PASS', 'FAIL', 'PASS'];
+  const status = outcomes[run % 3];
   const dashboardHref = signedInAs ? '/repos' : signInHref;
+
   return (
-    <div className="landing-shell">
-      <header className="landing-nav">
-        <div className="brand-row" style={{ marginBottom: 0, padding: 0 }}>
-          <img src="/flakeprint-logo.png" alt="Flakeprint logo" style={{ width: '36px', height: '36px', borderRadius: '50%', objectFit: 'cover' }} />
-          <span className="brand-name">Flakeprint</span>
+    <div className="site">
+      <nav className="navbar">
+        <a className="brand" href="#">
+          <img
+            src="/logo.jpeg"
+            alt="Flakeprint"
+            onError={(e) => {
+              e.currentTarget.style.display = 'none';
+            }}
+          />
+          flakeprint<span>.</span>
+        </a>
+
+        <div className={`navlinks ${menu ? 'open' : ''}`}>
+          <a href="#product" onClick={() => setMenu(false)}>
+            Product
+          </a>
+          <a href="#engine" onClick={() => setMenu(false)}>
+            How it works
+          </a>
+          <a href="#simulation" onClick={() => setMenu(false)}>
+            Playground
+          </a>
+          <a href="/inputs" onClick={() => setMenu(false)}>
+            Action Inputs
+          </a>
         </div>
 
-        <div className="landing-nav-links">
-          {signedInAs ? (
-            <a className="tab-pill active" href="/repos">
-              <GitHubMark />
-              <span>Open Dashboard · @{signedInAs}</span>
-            </a>
-          ) : signInHref ? (
-            <a className="tab-pill active" href={signInHref}>
-              <GitHubMark />
-              <span>Sign in with GitHub</span>
-            </a>
-          ) : null}
-        </div>
-      </header>
+        {dashboardHref ? (
+          <a className="nav-button" href={dashboardHref}>
+            {signedInAs ? `Open Dashboard · @${signedInAs}` : 'Sign in with GitHub'} <ArrowUpRight size={16} />
+          </a>
+        ) : (
+          <a className="nav-button" href="#simulation">
+            Explore <ArrowUpRight size={16} />
+          </a>
+        )}
+
+        <button
+          type="button"
+          className="mobile-menu"
+          aria-label="Toggle navigation"
+          onClick={() => setMenu(!menu)}
+        >
+          {menu ? <X /> : <Menu />}
+        </button>
+      </nav>
 
       {error || configError ? (
-        <div className="landing-container" style={{ paddingBottom: 0 }}>
-          <div role="alert" className="landing-alert">
-            {error ? <span>{error}</span> : null}
-            {configError ? (
-              <span>
-                <b>Not configured.</b> {configError}
-              </span>
-            ) : null}
-          </div>
+        <div role="alert" className="landing-alert">
+          {error ? <span>{error}</span> : null}
+          {configError ? (
+            <span>
+              <b>Not configured.</b> {configError}
+            </span>
+          ) : null}
         </div>
       ) : null}
 
-      <div className="landing-container">
-        <section className="landing-hero-card">
-          <div className="landing-hero-copy">
-            <span className="landing-eyebrow">
-              <span className="landing-eyebrow-dot" />
-              FLAKEPRINT / ZERO-INFRA CI DETECTION
-            </span>
-            <h1 className="landing-h1">
-              Zero-infrastructure flaky test detection.
+      <main>
+        <section className="hero" id="product">
+          <DeveloperDecor />
+          <DissolveLogo />
+
+          <motion.div
+            className="hero-copy"
+            initial={{ opacity: 0, y: 40 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.8 }}
+          >
+            <div className="eyebrow">
+              <span className="pulse-dot" />
+              A BETTER WAY TO DEBUG CI
+            </div>
+
+            <h1>
+              Good code.
               <br />
-              <em>Catch the flip before it wastes CI.</em>
+              Bad <span>tests.</span>
             </h1>
-            <p className="landing-lead">
-              Flakeprint runs after your tests, compares executions on the same commit with identical settings, and stores gzip NDJSON shards on your <code>flakeprint-data</code> branch — no external database required.
+
+            <h2>Know which failures matter.</h2>
+
+            <p>
+              Find unreliable tests before they slow your team down.
+              Understand what failed, and why.
             </p>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+
+            <div className="hero-actions">
               {dashboardHref ? (
-                <a className="tab-pill" style={{ background: 'var(--lime)', color: '#0d0d0d', padding: '12px 22px', fontWeight: 700 }} href={dashboardHref}>
-                  Explore Tested Projects →
+                <a className="fp-workspace-entry" href={dashboardHref}>
+                  {signedInAs ? 'Open workspace ↗' : 'Open workspace · Sign in ↗'}
                 </a>
               ) : null}
-              <a className="tab-pill" style={{ border: '1.5px solid rgba(255,255,255,0.24)', color: '#ffffff', padding: '12px 20px' }} href="/inputs">
-                View Action Inputs
+              <a href="#simulation" className="primary">
+                Explore Flakeprint <ArrowUpRight size={19} />
+              </a>
+
+              <a href="#engine" className="secondary">
+                <Terminal size={18} /> How it works
               </a>
             </div>
-            <div className="landing-hero-note">
-              <span className="landing-pulse" />
-              <span>Deterministic rules decide · 10 report formats · v0.10.0</span>
+
+            <div className="technical">
+              <GitBranch size={15} />
+              LESS NOISE.
+              <span>BETTER SOFTWARE.</span>
             </div>
-            <p className="landing-lead" style={{ fontSize: '13px', marginTop: '14px', marginBottom: 0 }}>
-              Flakeprint writes to a repository only when someone with write access clicks an action (Run stress, Propose fix); fix PRs are drafts and never merged automatically. You only see repositories that both you and the app installation can access.
+          </motion.div>
+
+          <motion.div
+            className="visual"
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 1 }}
+          >
+            <div className="visual-label">
+              <ScanLine size={15} /> FP_ENGINE / 001
+            </div>
+
+            <div className="orbit orbit-one" />
+            <div className="orbit orbit-two" />
+            <div className="orbit orbit-three" />
+
+            <motion.div
+              className="fingerprint"
+              animate={{ scale: [1, 1.045, 1] }}
+              transition={{ duration: 4, repeat: Infinity }}
+            >
+              <Fingerprint strokeWidth={0.65} />
+            </motion.div>
+
+            <div className="scanner" />
+
+            <div className="floating-tag tag-one">
+              <CheckCircle2 size={16} /> PASS
+            </div>
+
+            <div className="floating-tag tag-two">
+              <XCircle size={16} /> FLAKE DETECTED
+            </div>
+
+            <div className="visual-bottom">
+              <span>SCANNING TEST SIGNATURE</span>
+              <span className="lime">● ACTIVE</span>
+            </div>
+          </motion.div>
+        </section>
+
+        <section className="problem-section">
+          <div className="section-index">02 / THE PROBLEM</div>
+
+          <div className="problem-heading">
+            <h2>
+              Nothing changed.
+              <br />
+              Except the result.
+            </h2>
+            <p>
+              A failed test does not always mean broken code.
+              Sometimes the test itself is the problem.
             </p>
           </div>
 
-          <div className="landing-hero-art" aria-hidden="true">
-            <div className="landing-orbit one" />
-            <div className="landing-orbit two" />
-            <img
-              src="/flakeprint-logo.png"
-              alt="Flakeprint"
-              style={{
-                width: '184px',
-                height: '184px',
-                borderRadius: '50%',
-                objectFit: 'cover',
-                position: 'relative',
-                zIndex: 2,
-                boxShadow: '0 16px 36px rgba(0, 0, 0, 0.35)',
-              }}
-            />
-            <span className="landing-art-label">
-              SAME-COMMIT
+          <div className="run-sequence">
+            {['PASS', 'FAIL', 'PASS'].map((state, i) => (
+              <motion.div
+                key={i}
+                className={`run-ticket ${state.toLowerCase()}`}
+                initial={{ opacity: 0, y: 24 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true }}
+                transition={{ delay: i * 0.15 }}
+                whileHover={{ rotate: i === 1 ? 3 : -3 }}
+              >
+                <div className="ticket-top">
+                  <span>EXECUTION / 0{i + 1}</span>
+                  <span>a7f93c2</span>
+                </div>
+                <strong>{state}</strong>
+                <div className="ticket-bottom">
+                  <span>auth.test.ts</span>
+                  {state === 'PASS' ? <CheckCircle2 size={24} /> : <XCircle size={24} />}
+                </div>
+              </motion.div>
+            ))}
+          </div>
+
+          <div className="problem-note">
+            <span>Same commit. Same test. Same environment.</span>
+            <strong>That&apos;s a flake.</strong>
+          </div>
+        </section>
+
+        <section className="engine" id="engine">
+          <div className="eyebrow">03 / THE INVESTIGATION</div>
+
+          <h2>
+            Follow the evidence<span>.</span>
+          </h2>
+
+          <div className="feature-grid">
+            {features.map((f, i) => (
+              <motion.article
+                className="feature"
+                key={f.title}
+                initial={{ opacity: 0, y: 30 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true }}
+                transition={{ delay: i * 0.12 }}
+                whileHover={{ y: -7 }}
+              >
+                <div className="feature-top">
+                  <f.icon size={32} />
+                  <span>0{i + 1}</span>
+                </div>
+
+                <h3>{f.title}</h3>
+                <p>{f.desc}</p>
+                <ArrowUpRight size={20} />
+              </motion.article>
+            ))}
+          </div>
+        </section>
+
+        <section className="workspace-section">
+          <div className="section-index">04 / THE WORKSPACE</div>
+
+          <div className="workspace-intro">
+            <h2>
+              Clarity in
               <br />
-              DETECTION / V0.10
-            </span>
+              every commit.
+            </h2>
+            <p>
+              An organized view of test executions, failure patterns
+              and repository reliability.
+            </p>
+          </div>
+
+          <div className="workspace-frame">
+            <aside className="preview-sidebar">
+              <div className="preview-brand">
+                <img src="/logo.jpeg" alt="" />
+                flakeprint.
+              </div>
+              <small>WORKSPACE PREVIEW</small>
+              {['Overview', 'Test executions', 'Fingerprints', 'Reliability', 'Integrations'].map(
+                (item, i) => (
+                  <div key={item} className={`preview-nav ${i === 0 ? 'selected' : ''}`}>
+                    <span>0{i + 1}</span>
+                    {item}
+                  </div>
+                ),
+              )}
+            </aside>
+
+            <div className="preview-content">
+              <div className="preview-header">
+                <div>
+                  <small>REPOSITORIES / EXAMPLE</small>
+                  <h3>Repository health</h3>
+                </div>
+                <span className="preview-status">DEMO DATA</span>
+              </div>
+
+              <div className="preview-stats">
+                {[
+                  ['Total executions', '1,248'],
+                  ['Passed', '1,184'],
+                  ['Flaky tests', '18'],
+                  ['Failed runs', '64'],
+                ].map(([label, value]) => (
+                  <div key={label}>
+                    <small>{label}</small>
+                    <strong>{value}</strong>
+                  </div>
+                ))}
+              </div>
+
+              <div className="chart-panel">
+                <div className="chart-heading">
+                  <span>Execution activity</span>
+                  <small>Illustrative history</small>
+                </div>
+
+                <div className="preview-chart">
+                  {[36, 58, 44, 78, 55, 92, 38, 63, 81, 45, 66, 84, 54, 95, 75, 88, 42, 67, 91, 78].map(
+                    (h, i) => (
+                      <motion.div
+                        key={i}
+                        initial={{ height: 0 }}
+                        whileInView={{ height: `${h}%` }}
+                        viewport={{ once: true }}
+                        transition={{ delay: i * 0.035, duration: 0.6 }}
+                        className={i % 5 === 3 ? 'bad-bar' : 'good-bar'}
+                      />
+                    ),
+                  )}
+                </div>
+              </div>
+
+              <div className="preview-table">
+                {[
+                  ['auth.test.ts', 'FLAKY'],
+                  ['payment.test.ts', 'HEALTHY'],
+                  ['checkout.test.ts', 'FAILED'],
+                ].map(([name, state]) => (
+                  <div key={name}>
+                    <code>{name}</code>
+                    <span className={state === 'HEALTHY' ? 'healthy-text' : 'failed-text'}>
+                      {state}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
         </section>
 
-        <PipelineScrollytelling
-          onSkip={() => {
-            document.getElementById('landing-capabilities')?.scrollIntoView({ behavior: 'smooth' });
-          }}
-        />
+        <section className="simulation" id="simulation">
+          <div className="simulation-copy">
+            <div className="eyebrow">05 / THE PLAYGROUND</div>
 
-        <section id="landing-capabilities" className="shuffle-grid" aria-label="Flakeprint capabilities">
-          <div className="shuffle-wrap">
-            <div className="shuffle-back one" />
-            <div className="shuffle-back two" />
-            <article className="shuffle-card">
-              <span className="landing-card-tag">M1–M2 · Core &amp; Action</span>
-              <h2 className="landing-card-title">Same-Commit + Same-Settings Matching</h2>
-              <p className="landing-card-body">
-                Isolates workflow, job, matrix leg, OS, and architecture via <code>settingsKey</code>. Redacts secrets and truncates error text before appending idempotent shards.
-              </p>
-            </article>
+            <h2>
+              Try it.
+              <br />
+              <span>Break it.</span>
+            </h2>
+
+            <p>
+              Experience how a flaky test behaves.
+              Execute the same simulated test against an unchanged commit.
+            </p>
+
+            <button type="button" className="primary" onClick={() => setRun((r) => r + 1)}>
+              <Play size={17} />
+              Execute test
+              <ArrowRight size={18} />
+            </button>
+
+            <button type="button" className="reset" onClick={() => setRun(0)}>
+              Reset simulation
+            </button>
           </div>
 
-          <div className="shuffle-wrap">
-            <div className="shuffle-back one" />
-            <div className="shuffle-back two" />
-            <article className="shuffle-card">
-              <span className="landing-card-tag">M6–M8 · PR &amp; Analytics</span>
-              <h2 className="landing-card-title">Beta-Binomial Flake Score &amp; Snapshots</h2>
-              <p className="landing-card-body">
-                Tracks 7/30/90-day failure rates, change-point detection, impact ranking, sticky PR comments, commit status policies, and monthly shard compaction.
-              </p>
-            </article>
-          </div>
+          <div className="terminal">
+            <div className="terminal-header">
+              <i />
+              <i />
+              <i />
+              <span>flakeprint / simulation</span>
+            </div>
 
-          <div className="shuffle-wrap">
-            <div className="shuffle-back one" />
-            <div className="shuffle-back two" />
-            <article className="shuffle-card">
-              <span className="landing-card-tag">M10–M12 · Governance &amp; Retry</span>
-              <h2 className="landing-card-title">Quarantine, CODEOWNERS &amp; Smart Retry</h2>
-              <p className="landing-card-body">
-                Enforces <code>.flakeprint/quarantine.yml</code> with expiry &amp; fingerprint guards, routes issues to CODEOWNERS, and runs <code>flakeprint retry</code> without hiding original failures.
-              </p>
-            </article>
-          </div>
+            <div className="terminal-body">
+              <p>$ flakeprint inspect auth.test.ts</p>
+              <p className="muted">commit: a7f93c2</p>
+              <p className="muted">environment: ubuntu-latest</p>
+              <p>Execution #{run + 1}</p>
 
-          <div className="shuffle-wrap">
-            <div className="shuffle-back one" />
-            <div className="shuffle-back two" />
-            <article className="shuffle-card">
-              <span className="landing-card-tag">M13–M15 · CLI &amp; Stress Testing</span>
-              <h2 className="landing-card-title">Evidence Capsules &amp; Docker Stress</h2>
-              <p className="landing-card-body">
-                Ships <code>flakeprint</code> CLI (<code>record</code>, <code>analyze</code>, <code>quarantine</code>, <code>stress</code>, <code>doctor</code>) plus reusable Docker matrix stress workflows.
+              <motion.div
+                key={run}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                className={`result ${status === 'PASS' ? 'pass' : 'fail'}`}
+              >
+                [{status}] auth.test.ts
+              </motion.div>
+
+              <div className="execution-history">
+                {Array.from({ length: Math.min(run + 1, 18) }, (_, i) => (
+                  <div
+                    key={i}
+                    className={
+                      outcomes[(Math.max(0, run - 17) + i) % 3] === 'PASS'
+                        ? 'history-pass'
+                        : 'history-fail'
+                    }
+                  />
+                ))}
+              </div>
+
+              <p className="muted">
+                {run >= 2 ? 'Flaky behaviour detected in simulation.' : 'Execute again to compare results.'}
               </p>
-            </article>
+
+              <span className="terminal-cursor">_</span>
+            </div>
           </div>
         </section>
-      </div>
 
+        <section className="closing-section">
+          <div className="closing-copy">
+            <div className="section-index">06 / BUILD BETTER</div>
+            <h2>
+              Stop rerunning.
+              <br />
+              Start understanding.
+            </h2>
+            {dashboardHref ? (
+              <a href={dashboardHref} className="primary">
+                {signedInAs ? 'Open Dashboard' : 'Sign in with GitHub'} <ArrowUpRight size={20} />
+              </a>
+            ) : (
+              <a href="#simulation" className="primary">
+                Try the playground <ArrowUpRight size={20} />
+              </a>
+            )}
+          </div>
+
+          <div className="closing-mascot">
+            <img src="/logo.jpeg" alt="Flakeprint mascot" />
+          </div>
+        </section>
+      </main>
+
+      <footer>
+        <a className="brand" href="#">
+          flakeprint<span>.</span>
+        </a>
+        <span>MADE FOR PEOPLE WHO BUILD.</span>
+        <GitFork size={22} />
+      </footer>
     </div>
   );
 }
