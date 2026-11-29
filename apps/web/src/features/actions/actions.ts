@@ -13,7 +13,7 @@ import type { WorkflowRun } from '@/lib/github';
 import type { ActionResult } from './ActionForm';
 import { FIX_LABEL, PREFS_COOKIE, STRESS_WORKFLOW, applyEdits, issueBody, marker, parseFixLimit, prBody, readFixLimit, safeRepoPath, unsuitable, validRef } from './fix';
 import type { AiFix } from './fix';
-import { findSetupPr, listFixItems, readWorkflows, repoAccess, repoApi, safeHref, writeError } from './github';
+import { findSetupPr, listFixItems, readSetupInputs, repoAccess, repoApi, safeHref, writeError } from './github';
 import { SETUP_BRANCH, planSetup, setupPrBody } from './setupPlan';
 
 const NAME = /^[A-Za-z0-9_.-]{1,100}$/;
@@ -133,10 +133,11 @@ export async function setupFlakeprint(_prev: ActionResult | null, fd: FormData):
       const url = safeHref(open.html_url);
       return { ok: false, message: `A setup pull request is already open: #${open.number}. Review and merge it.`, ...(url ? { url } : {}) };
     }
-    const files = await readWorkflows(gh, owner, repo, defaultBranch);
-    const plan = planSetup(files.map((f) => ({ path: f.path, text: f.text })));
+    const { files, project } = await readSetupInputs(gh, owner, repo, defaultBranch);
+    const plan = planSetup(files, project);
     if (!plan.ok) return fail('already' in plan ? `Flakeprint is already set up: ${plan.already} uses it.` : `Flakeprint cannot set this up automatically: ${plan.reason}. Use the manual steps on the setup page.`);
-    const file = files.find((f) => f.path === plan.path)!;
+    const file = plan.create ? undefined : files.find((f) => f.path === plan.path);
+    if (!plan.create && !file) return fail(`${plan.path} changed while planning; try again.`);
 
     let branch = SETUP_BRANCH;
     try {
@@ -152,15 +153,15 @@ export async function setupFlakeprint(_prev: ActionResult | null, fd: FormData):
       return fail(writeError(e, 'Contents', 'create the setup branch'));
     }
     try {
-      await gh.send('PUT', `${api}/contents/${plan.path.split('/').map(enc).join('/')}`, { message: `ci: add Flakeprint to ${plan.path}`, content: Buffer.from(plan.content, 'utf8').toString('base64'), sha: file.sha, branch });
+      await gh.send('PUT', `${api}/contents/${plan.path.split('/').map(enc).join('/')}`, { message: plan.create ? `ci: add a tests workflow with Flakeprint` : `ci: add Flakeprint to ${plan.path}`, content: Buffer.from(plan.content, 'utf8').toString('base64'), ...(file ? { sha: file.sha } : {}), branch });
     } catch (e) {
       // Don't leave an empty branch behind.
       await gh.send('DELETE', `${api}/git/refs/heads/${branch.split('/').map(enc).join('/')}`, {}).catch(() => undefined);
-      return fail(writeError(e, 'Workflows', `edit ${plan.path}`));
+      return fail(writeError(e, 'Workflows', `${plan.create ? 'create' : 'edit'} ${plan.path}`));
     }
     let pr: { number: number; html_url: string };
     try {
-      pr = await gh.send('POST', `${api}/pulls`, { title: `Add Flakeprint to ${plan.path}`, head: branch, base: defaultBranch, body: setupPrBody(plan, login) });
+      pr = await gh.send('POST', `${api}/pulls`, { title: plan.create ? 'Add a tests workflow with Flakeprint' : `Add Flakeprint to ${plan.path}`, head: branch, base: defaultBranch, body: setupPrBody(plan, login) });
     } catch (e) {
       return fail(`${writeError(e, 'Pull requests', 'open the pull request')} The change is on branch ${branch}.`);
     }

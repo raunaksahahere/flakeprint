@@ -1,10 +1,12 @@
 import { frameworkHint, scanWorkflow } from '@flakeprint/core';
 import { parse } from 'yaml';
+import { ACTION_REF, NEW_WORKFLOW_PATH, planNewWorkflow } from './setupNew';
+import type { ProjectFiles } from './setupNew';
 
 /** Branch, marker and action reference used by the "Setup Flakeprint" button. */
 export const SETUP_BRANCH = 'flakeprint/setup';
 export const SETUP_MARKER = '<!-- flakeprint-setup -->';
-export const ACTION_REF = 'raunaksahahere/flakeprint@v0';
+export { ACTION_REF } from './setupNew';
 
 /** Permissions the Flakeprint step needs: history, exact job links, the sticky PR comment. */
 const NEEDED: Array<[key: string, value: 'write' | 'read']> = [
@@ -14,7 +16,7 @@ const NEEDED: Array<[key: string, value: 'write' | 'read']> = [
 ];
 
 export type SetupPlan =
-  | { ok: true; path: string; job: string; stepId: string; reportGlob: string; framework: string | undefined; hint: string | undefined; content: string; changes: string[] }
+  | { ok: true; path: string; job: string; stepId: string; reportGlob: string; framework: string | undefined; hint: string | undefined; content: string; changes: string[]; create?: boolean }
   | { ok: false; reason: string };
 
 interface Line {
@@ -196,8 +198,16 @@ export function planWorkflow(path: string, text: string): SetupPlan {
   return { ok: true, path, job: job.id, stepId, reportGlob, framework: job.framework, hint: frameworkHint(job.framework), content: result, changes };
 }
 
-/** The first workflow that can take the step; or why none can. */
-export function planSetup(files: Array<{ path: string; text: string }>): SetupPlan | { ok: false; reason: string; already: string } {
+/** True when some workflow job already runs tests (then Flakeprint edits it rather than adding a second test run). */
+export function runsTests(files: Array<{ path: string; text: string }>): boolean {
+  return files.some((f) => scanWorkflow(f.path, f.text).jobs.some((j) => j.testStep));
+}
+
+/**
+ * The first workflow that can take the step. When no workflow runs tests at all, a new workflow
+ * that runs them (chosen from the repository's root files) and then Flakeprint. Or why neither works.
+ */
+export function planSetup(files: Array<{ path: string; text: string }>, project?: ProjectFiles): SetupPlan | { ok: false; reason: string; already: string } {
   const using = files.find((f) => scanWorkflow(f.path, f.text).usesFlakeprint);
   if (using) return { ok: false, reason: `${using.path} already uses Flakeprint`, already: using.path };
   const reasons: string[] = [];
@@ -206,20 +216,38 @@ export function planSetup(files: Array<{ path: string; text: string }>): SetupPl
     if (p.ok) return p;
     reasons.push(p.reason);
   }
-  return { ok: false, reason: files.length ? reasons.join('; ') : 'there are no workflow files in .github/workflows' };
+  if (runsTests(files)) return { ok: false, reason: reasons.join('; ') };
+  if (!project) return { ok: false, reason: files.length ? reasons.join('; ') : 'there are no workflow files in .github/workflows' };
+  if (files.some((f) => f.path === NEW_WORKFLOW_PATH)) return { ok: false, reason: `${NEW_WORKFLOW_PATH} exists but does not run tests` };
+  const n = planNewWorkflow(project);
+  if (!n.ok) return { ok: false, reason: `${files.length ? 'no workflow runs tests' : 'there are no workflow files yet'}, and ${n.reason}` };
+  return {
+    ok: true,
+    create: true,
+    path: NEW_WORKFLOW_PATH,
+    job: 'test',
+    stepId: 'tests',
+    reportGlob: n.results,
+    framework: n.framework,
+    hint: undefined,
+    content: n.content,
+    changes: [`creates \`${NEW_WORKFLOW_PATH}\`: runs the tests on pushes to \`${project.defaultBranch}\`, on pull requests and on demand (${n.stack})`, ...n.notes, 'adds the Flakeprint step after the tests, with `contents: write`, `actions: read` and `pull-requests: write`'],
+  };
 }
 
 export function setupPrBody(p: Extract<SetupPlan, { ok: true }>, login: string): string {
   return [
     SETUP_MARKER,
-    `This pull request adds [Flakeprint](https://github.com/raunaksahahere/flakeprint) to \`${p.path}\`. Opened by @${login.replace(/[^\w-]/g, '')} from the Flakeprint dashboard; nothing is merged automatically.`,
+    `This pull request ${p.create ? 'creates' : 'adds [Flakeprint](https://github.com/raunaksahahere/flakeprint) to'} \`${p.path}\`${p.create ? ', a workflow that runs your tests and then [Flakeprint](https://github.com/raunaksahahere/flakeprint)' : ''}. Opened by @${login.replace(/[^\w-]/g, '')} from the Flakeprint dashboard; nothing is merged automatically.`,
     '',
     '### Changes',
     ...p.changes.map((c) => `- ${c}`),
     '',
     '### Before merging',
     `- [ ] The test step writes test reports that match \`${p.reportGlob}\`${p.hint ? ` (${p.framework}: ${p.hint})` : ''}. Flakeprint reads JUnit XML, CTRF, go test -json, TRX, NUnit, xUnit, TestNG, Cucumber, Robot and Mocha JSON.`,
-    `- [ ] Job \`${p.job}\` has every permission it needs: a job-level \`permissions:\` block replaces the workflow default for this job.`,
+    p.create
+      ? '- [ ] The install and test commands match how you run the tests (services, environment variables or a different runtime version may need adding). The checks on this pull request run the new workflow, so you can see it work before merging.'
+      : `- [ ] Job \`${p.job}\` has every permission it needs: a job-level \`permissions:\` block replaces the workflow default for this job.`,
     '',
     'After merging, the next run records its results on the `flakeprint-data` branch (created on first use). Re-run a failed run to see same-commit flakes in the dashboard.',
   ].join('\n');

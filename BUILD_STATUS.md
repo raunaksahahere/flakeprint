@@ -361,3 +361,13 @@ Owner to do:
 - Now: the Overview top-bar pill **is** the Setup Flakeprint button (`SetupPill`, runs `setupFlakeprint` in place and then links to the PR); with a setup PR open it shows "Setup PR #N · review & merge"; once a workflow uses Flakeprint it is gone. When automatic setup is impossible or the user lacks write access it links to the setup page, which says why.
 - Rail item and mobile tab renamed "Setup Flakeprint" / "Setup"; the setup page leads with the button and the copy-the-YAML step is collapsed under "3. Or set it up by hand" (`#by-hand`). Projects Home cards for repos without data say "Setup Flakeprint →".
 - `setupStatus()` (`sections.tsx`) is shared by all of them; the action still re-plans on the server. Acceptance test extended (top-bar button opens the PR, PR link replaces it, hidden once set up). `pnpm check` passes: 275 tests.
+
+### Session 7f, 2026-11-29: Setup Flakeprint creates the workflow when there is none
+- Owner report (screenshot): a repo with no workflow files showed "Automatic setup is not possible: there are no workflow files". The button could only edit an existing test workflow.
+- Now, when no workflow runs tests, the button creates `.github/workflows/flakeprint.yml` (`features/actions/setupNew.ts`): checkout, the toolchain, dependency install, the tests with report output, then the Flakeprint step; triggers push to the default branch, pull_request and workflow_dispatch; permissions contents: write, actions: read, pull-requests: write. The stack is chosen from root files only (`readProject`):
+  - Node (npm / pnpm / Yarn 1 / Yarn 2+ via corepack; `.nvmrc`/`.node-version`): Vitest (JUnit reporter), Jest (needs jest-junit), `node --test` (JUnit reporter), Playwright (browsers installed, JUnit), otherwise the `test` script with a note to write JUnit.
+  - Python: pip (requirements files or `pip install -e .`), Poetry, uv; pytest `--junitxml`. Go: `go test -json`. Maven / Gradle (Java 21, wrapper if present). .NET: `dotnet test --logger trx` (`global.json` or 10.0.x).
+  - Refuses with a reason: Bun, Rust, Jest without jest-junit, no test script, nothing recognisable, an existing `flakeprint.yml` that doesn't run tests.
+- Action versions checked against the latest releases on 2026-11-29: checkout v7, setup-node v7, setup-python v7, setup-go v7, setup-java v6, setup-dotnet v6.
+- A workflow that already runs tests is still edited, never duplicated (even when it can't be edited safely).
+- Tests: `test/unit/setupNew.test.ts` (6) + acceptance case (no workflow + Vitest project → new file, no sha, PR title/body). `pnpm check` passes: 281 tests.
