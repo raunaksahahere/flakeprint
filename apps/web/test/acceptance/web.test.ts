@@ -541,10 +541,16 @@ describe('repo actions (user token, write access only)', () => {
       // A repository with no workflow files explains why instead of offering the button.
       const api = await page(jar, '/repos/acme/api');
       expect(api).toContain('Automatic setup is not possible: there are no workflow files in .github/workflows');
-      expect(api).toContain('Open the setup guide');
+      expect(api).toContain('Copy the YAML yourself');
       expect(api).not.toContain('aria-label="Setup Flakeprint on');
 
       expect((await submit(jar, html, SETUP, BUTTON, {}, 'https://evil.example')).status).toBeGreaterThanOrEqual(400);
+
+      // Every entry point runs the setup itself: the Overview top bar is the button, not a link to the guide.
+      const overview = await page(jar, '/repos/acme/shop');
+      expect(overview).toContain(`aria-label="${BUTTON}"`);
+      expect(overview).not.toContain('Quickstart YAML');
+      expect(overview).toContain('Setup Flakeprint</span>');
 
       const before = state.writes.length;
       const r = await submit(jar, html, SETUP, BUTTON);
@@ -563,12 +569,23 @@ describe('repo actions (user token, write access only)', () => {
       expect(w[2]!.body.draft).toBeUndefined();
       expect(w[2]!.body.body).toContain('<!-- flakeprint-setup -->');
 
-      // The open PR replaces the button, and a replayed form is refused.
+      // The open PR replaces the button (setup page and the Overview top bar), and a replayed form is refused.
       expect(await page(jar, SETUP)).toContain('A setup pull request is open');
+      const withPr = await page(jar, '/repos/acme/shop');
+      expect(withPr).toMatch(/<span>Setup PR #\d+<\/span>/);
+      expect(withPr).not.toContain(`aria-label="${BUTTON}"`);
       const n = state.writes.length;
       expect((await submit(jar, html, SETUP, BUTTON)).html).toContain('A setup pull request is already open');
       expect(state.writes.length).toBe(n);
       state.issues = [];
+
+      // The Overview top-bar button opens the PR too.
+      const fromTop = await submit(jar, overview, '/repos/acme/shop', BUTTON);
+      expect(fromTop.html).toMatch(/"ok":true,"message":"Opened pull request #\d+/);
+      expect(state.writes.at(-1)!.path).toBe('/repos/acme/shop/pulls');
+      state.issues = [];
+      for (const b of [...state.branches.keys()]) if (b.startsWith('flakeprint/setup')) state.branches.delete(b);
+      state.branches.set('flakeprint/setup', SHA);
 
       // Without the Workflows permission: a clear message and the empty branch is removed.
       state.failures[`PUT /repos/acme/shop/contents/${CI}`] = 403;
@@ -591,6 +608,7 @@ describe('repo actions (user token, write access only)', () => {
       // Already set up.
       state.files.set(CI, `${original}      - uses: raunaksahahere/flakeprint@v0\n`);
       expect(await page(jar, SETUP)).toContain('Flakeprint is already set up: <code>.github/workflows/ci.yml</code> uses it.');
+      expect(await page(jar, '/repos/acme/shop')).not.toMatch(/action-pill-btn[^>]*>[\s\S]{0,80}Setup Flakeprint/);
       expect((await submit(jar, html, SETUP, BUTTON)).html).toContain('Flakeprint is already set up');
       expect(state.writes.length).toBe(m);
     } finally {

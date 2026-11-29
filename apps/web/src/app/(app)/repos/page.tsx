@@ -97,7 +97,7 @@ export default async function ReposPage() {
                   ) : (
                     <span>Open setup →</span>
                   )}
-                  {s?.exists ? <span>Open Overview →</span> : null}
+                  {s?.exists ? <span>Open Overview →</span> : !error ? <span>Setup Flakeprint →</span> : null}
                 </div>
               </a>
             ))}

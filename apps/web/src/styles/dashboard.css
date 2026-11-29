@@ -3545,3 +3545,45 @@ a.new-space-btn {
 .rerun-panel [role='status'] {
   font-size: 12.5px;
 }
+
+/* Setup Flakeprint: top-bar button and its result. */
+.setup-pill-form {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  margin: 0;
+}
+.setup-pill-form button.action-pill-btn {
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+}
+.setup-pill-form button.action-pill-btn:disabled {
+  cursor: progress;
+  opacity: 0.75;
+}
+.setup-pill-status:empty {
+  display: none;
+}
+.setup-pill-status {
+  max-width: 420px;
+  font-size: 12px;
+  line-height: 1.45;
+  background: var(--bg-white);
+  border: 1px solid #141414;
+  border-radius: 12px;
+  padding: 8px 12px;
+  text-align: left;
+}
+.setup-pill-status.bad {
+  border-color: #c0392b;
+}
+.product-page .setup-primary {
+  border: 1.5px solid #141414;
+}
+.product-page details#by-hand > summary {
+  cursor: pointer;
+  margin: 18px 0 8px;
+}

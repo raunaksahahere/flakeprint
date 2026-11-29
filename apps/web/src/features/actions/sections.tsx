@@ -7,6 +7,7 @@ import { ActionForm } from './ActionForm';
 import { proposeFix, rerunTests, runStress, savePrefs, setupFlakeprint, syncRepo } from './actions';
 import { findSetupPr, readWorkflows } from './github';
 import { planSetup } from './setupPlan';
+import { SetupPill } from './SetupPill';
 import { MAX_FIX_LINES, PREFS_COOKIE, STRESS_WORKFLOW, readFixLimit, safeRepoPath } from './fix';
 import { listFixItems, listStressRuns, repoAccess, safeHref } from './github';
 
@@ -182,29 +183,54 @@ export async function RerunTests({ gh, owner, repo, run }: { gh: GitHubClient; o
   );
 }
 
-/**
- * "Setup Flakeprint": shows what will change, then opens a pull request that adds the step.
- * The action plans again on the server; this preview is only for the reader.
- */
-export async function SetupFlakeprint({ gh, owner, repo }: { gh: GitHubClient; owner: string; repo: string }) {
+export type SetupStatus =
+  | { kind: 'error'; message: string }
+  | { kind: 'pr'; number: number; url: string }
+  | { kind: 'done'; path: string }
+  | { kind: 'manual'; reason: string }
+  | { kind: 'no-push' }
+  | { kind: 'ready'; plan: Extract<ReturnType<typeof planSetup>, { ok: true }> };
+
+/** Where a repository stands for "Setup Flakeprint". The action plans again on the server. */
+export async function setupStatus(gh: GitHubClient, owner: string, repo: string): Promise<SetupStatus> {
   const a = await access(gh, owner, repo);
-  if ('error' in a) return <Panel role="alert">Could not check your access to {owner}/{repo}: {a.error}</Panel>;
-  const defaultBranch = a.defaultBranch;
+  if ('error' in a) return { kind: 'error', message: `Could not check your access to ${owner}/${repo}: ${a.error}` };
   let pr, plan;
   try {
-    [pr, plan] = await Promise.all([findSetupPr(gh, owner, repo), readWorkflows(gh, owner, repo, defaultBranch).then((f) => planSetup(f))]);
+    [pr, plan] = await Promise.all([findSetupPr(gh, owner, repo), readWorkflows(gh, owner, repo, a.defaultBranch).then((f) => planSetup(f))]);
   } catch (e) {
-    return <Panel role="alert">Could not read the workflows of {owner}/{repo}: {(e as Error).message}</Panel>;
+    return { kind: 'error', message: `Could not read the workflows of ${owner}/${repo}: ${(e as Error).message}` };
   }
-  if (pr) {
-    return (
-      <p>
-        A setup pull request is open: <Ext href={pr.html_url}>#{pr.number}</Ext>. Merge it, then run your tests once.
-      </p>
-    );
+  if (pr) return { kind: 'pr', number: pr.number, url: pr.html_url };
+  if (!plan.ok) return 'already' in plan ? { kind: 'done', path: plan.already } : { kind: 'manual', reason: plan.reason };
+  if (!a.push) return { kind: 'no-push' };
+  return { kind: 'ready', plan };
+}
+
+/** "Setup Flakeprint" with a preview of what will change (setup page, Overview of a repo without data). */
+export async function SetupFlakeprint({ gh, owner, repo, status }: { gh: GitHubClient; owner: string; repo: string; status?: SetupStatus }) {
+  const st = status ?? (await setupStatus(gh, owner, repo));
+  switch (st.kind) {
+    case 'error':
+      return <Panel role="alert">{st.message}</Panel>;
+    case 'pr':
+      return (
+        <p>
+          A setup pull request is open: <Ext href={st.url}>#{st.number}</Ext>. Merge it, then run your tests once.
+        </p>
+      );
+    case 'done':
+      return (
+        <p>
+          Flakeprint is already set up: <code>{st.path}</code> uses it.
+        </p>
+      );
+    case 'manual':
+      return <p>Automatic setup is not possible: {st.reason}. Set it up by hand with the steps on the setup page.</p>;
+    case 'no-push':
+      return <p>You need write access to {owner}/{repo} to run actions.</p>;
   }
-  if (!plan.ok) return <p>{'already' in plan ? <>Flakeprint is already set up: <code>{plan.already}</code> uses it.</> : <>Automatic setup is not possible: {plan.reason}. Use the manual steps on the setup page.</>}</p>;
-  if (!a.push) return <p>You need write access to {owner}/{repo} to run actions.</p>;
+  const plan = st.plan;
   return (
     <ActionForm action={setupFlakeprint} label="Setup Flakeprint" name={`Setup Flakeprint on ${owner}/${repo}`}>
       <Hidden owner={owner} repo={repo} />
@@ -218,6 +244,32 @@ export async function SetupFlakeprint({ gh, owner, repo }: { gh: GitHubClient; o
       {plan.hint ? ` (${plan.framework}: ${plan.hint.replace(/`/g, '')})` : ''}. Nothing is merged automatically.
     </ActionForm>
   );
+}
+
+/** The top-bar action on the Overview: the setup button itself, the open setup PR, or nothing once set up. */
+export function SetupTopAction({ owner, repo, status }: { owner: string; repo: string; status: SetupStatus }) {
+  const pill = { width: 'auto', padding: '9px 18px' } as const;
+  switch (status.kind) {
+    case 'ready':
+      return <SetupPill action={setupFlakeprint} owner={owner} repo={repo} file={status.plan.path} />;
+    case 'pr':
+      return (
+        <a className="new-space-btn action-pill-btn" style={pill} href={status.url} target="_blank" rel="noreferrer">
+          <span>Setup PR #{status.number}</span>
+          <span className="action-extra-words">· review &amp; merge</span>
+        </a>
+      );
+    case 'done':
+      return null;
+    default:
+      // Not possible automatically (or no access): the page explains why.
+      return (
+        <a className="new-space-btn action-pill-btn" style={pill} href={`/repos/${owner}/${repo}/setup`}>
+          <span>Setup Flakeprint</span>
+          <span className="action-extra-words">· {status.kind === 'no-push' ? 'needs write access' : 'see why'}</span>
+        </a>
+      );
+  }
 }
 
 /** The signed-in user's own "Max open fix PRs" (cookie fp_prefs). */
