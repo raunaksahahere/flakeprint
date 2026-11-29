@@ -303,7 +303,7 @@ export function LandingPage({ signInHref, signedInAs, error, configError }: Land
                 flakeprint.
               </div>
               <small>WORKSPACE PREVIEW</small>
-              {['Overview', 'Test executions', 'Fingerprints', 'Reliability', 'Integrations'].map(
+              {['Project Overview', 'Flaky Tests', 'Broken Tests', 'Workflow Runs', 'Analytics'].map(
                 (item, i) => (
                   <div key={item} className={`preview-nav ${i === 0 ? 'selected' : ''}`}>
                     <span>0{i + 1}</span>
@@ -362,7 +362,7 @@ export function LandingPage({ signInHref, signedInAs, error, configError }: Land
                 {[
                   ['auth.test.ts', 'FLAKY'],
                   ['payment.test.ts', 'HEALTHY'],
-                  ['checkout.test.ts', 'FAILED'],
+                  ['checkout.test.ts', 'BROKEN'],
                 ].map(([name, state]) => (
                   <div key={name}>
                     <code>{name}</code>
@@ -411,7 +411,7 @@ export function LandingPage({ signInHref, signedInAs, error, configError }: Land
             </div>
 
             <div className="terminal-body">
-              <p>$ flakeprint inspect auth.test.ts</p>
+              <p>$ flakeprint stress --runs 3 -- npx vitest run auth.test.ts</p>
               <p className="muted">commit: a7f93c2</p>
               <p className="muted">environment: ubuntu-latest</p>
               <p>Execution #{run + 1}</p>
@@ -464,6 +464,11 @@ export function LandingPage({ signInHref, signedInAs, error, configError }: Land
                 Try the playground <ArrowUpRight size={20} />
               </a>
             )}
+            <p className="closing-note">
+              Deterministic rules decide what is flaky; AI only explains. Flakeprint writes to a repository only when someone with
+              write access clicks an action (Run stress, Re-run, Propose fix, Setup Flakeprint), and nothing is ever merged
+              automatically.
+            </p>
           </div>
 
           <div className="closing-mascot">

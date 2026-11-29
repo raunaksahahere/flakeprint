@@ -1570,6 +1570,15 @@ section {
   margin: 25px 0 40px;
 }
 
+.closing-note {
+  max-width: 60ch;
+  margin: 28px 0 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: #FAFAFA;
+  opacity: .92;
+}
+
 .closing-mascot {
   background: #FAFAFA;
   border: 1px solid #20211E;

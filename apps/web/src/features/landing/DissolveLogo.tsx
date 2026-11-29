@@ -1,6 +1,6 @@
 'use client';
 
-﻿import { useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import "./DissolveLogo.css";
 
 export default function DissolveLogo() {
