@@ -121,7 +121,13 @@ describe('sign-in and access control', () => {
     const home = await get(jar, '/');
     const html = await home.text();
     expect(html).toContain('Sign in with GitHub');
+    expect(html).toContain('/api/auth/login?next=');
+    expect(html).not.toContain('type="password"'); // GitHub OAuth only, no local credentials
     expect(home.headers.get('x-frame-options')).toBe('DENY');
+    // Action inputs are documentation: readable without signing in.
+    const inputs = await (await get(jar, '/inputs')).text();
+    expect(inputs).toContain('test-outcome');
+    expect(inputs).toContain('Sign in with GitHub');
     const live = await get(jar, `/api/repos/${OWNER}/shop/runs/${RUN_ID}/live`);
     expect(live.status).toBe(401);
   });
@@ -287,6 +293,26 @@ describe('dashboard v2', () => {
     expect(overview).toContain('Top time-wasting tests');
     expect(overview).toMatch(/Tracked.*Healthy.*Flaky.*Broken/s);
     expect(overview).toContain('Export CSV');
+    // Same-commit flake cards and commit findings come from the recorded history, not sample data.
+    expect(overview).toContain('Same-Commit Flakes');
+    expect(overview).toContain('Commit Findings');
+    expect(overview).toContain('demo flaky: payment webhook arrives before timeout');
+    expect(overview).toContain('Live Stress &amp; Check Logs');
+
+    // Projects home: real repositories with their recorded state.
+    const home = await page('/repos');
+    expect(home).toContain('Projects Home');
+    expect(home).toContain('Latest Cross-Project Findings');
+    expect(home).toContain('No flakeprint-data branch yet');
+
+    // Live log API: workflow runs + recorded attempts; same access rules as every repo route.
+    const logs = await get(jar, '/api/repos/acme/shop/logs');
+    expect(logs.status).toBe(200);
+    const lv = (await logs.json()) as { live: boolean; rows: Array<{ kind: string; status: string; msg: string }> };
+    expect(lv.rows.some((r) => r.kind === 'RUN' && r.msg.startsWith('ci #12'))).toBe(true);
+    expect(lv.rows.some((r) => r.kind === 'CHECK' && r.status === 'FLAKY')).toBe(true);
+    expect((await get(jar, '/api/repos/acme/secret/logs')).status).toBe(404);
+    expect((await get(new Jar(), '/api/repos/acme/shop/logs')).status).toBe(401);
 
     const flaky = await page('/repos/acme/shop/tests?state=flaky');
     expect(flaky).toContain('demo flaky: payment webhook arrives before timeout');

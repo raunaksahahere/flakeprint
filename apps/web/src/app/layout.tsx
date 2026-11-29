@@ -1,46 +1,19 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
-import { UserMenu } from '@/features/auth/UserMenu';
-import { currentSession } from '@/features/auth/guard';
-import { ConfigError } from '@/lib/config';
-import { ThemeToggle } from '@/components/ThemeToggle';
-import '@/styles/globals.css';
 
 export const metadata: Metadata = {
-  title: 'Flakeprint',
+  title: 'Flakeprint — Same-commit flaky test detection for GitHub Actions',
   description: 'Evidence for tests that fail and then pass on unchanged code.',
 };
 
-async function sessionOrNone() {
-  try {
-    return await currentSession();
-  } catch (e) {
-    if (e instanceof ConfigError) return undefined;
-    throw e;
-  }
-}
-
-export default async function RootLayout({ children }: { children: ReactNode }) {
-  const session = await sessionOrNone();
+/**
+ * Root layout. Styles are loaded by the route groups: `(landing)` for `/`, `(app)` for the
+ * dashboard. Pages link with plain <a>, so each page load carries only its own stylesheet.
+ */
+export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body>
-        <a className="skip" href="#main">
-          Skip to content
-        </a>
-        <header>
-          <a href={session ? '/repos' : '/'}>
-            <b>Flakeprint</b>
-          </a>
-          <span>
-            <ThemeToggle /> {session ? <UserMenu user={session.user} /> : null}
-          </span>
-        </header>
-        <main id="main">{children}</main>
-        <footer className="tabs" style={{ maxWidth: 1000, margin: '0 auto', padding: '0 16px 16px', fontSize: 13 }}>
-          Shortcuts: <kbd>/</kbd> search · <kbd>t</kbd> theme
-        </footer>
-      </body>
+    <html lang="en">
+      <body>{children}</body>
     </html>
   );
 }

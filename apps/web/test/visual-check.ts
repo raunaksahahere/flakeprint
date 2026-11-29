@@ -1,5 +1,5 @@
 // Dev helper (not part of CI): renders the live run page in headless Chromium/Brave via CDP and
-// saves screenshots. Usage: pnpm exec vite-node... see BUILD_STATUS. Requires a Chromium binary.
+// saves screenshots. Requires a Chromium binary (BROWSER_BIN). OUT_DIR=dir, WIDTH=390 for a phone.
 import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { CLIENT_ID, CLIENT_SECRET, RUN_ID, addShard, demoShard, startMockGitHub } from './mock-github';
@@ -35,19 +35,20 @@ const pending = new Map<number, (v: any) => void>();
 sock.addEventListener('message', (e) => { const m = JSON.parse(String(e.data)); if (m.id && pending.has(m.id)) { pending.get(m.id)!(m.result); pending.delete(m.id); } });
 const cdp = (method: string, params: object = {}) => new Promise<any>((r) => { const n = ++id; pending.set(n, r); sock.send(JSON.stringify({ id: n, method, params })); });
 await cdp('Network.enable');
+if (process.env.WIDTH) await cdp('Emulation.setDeviceMetricsOverride', { width: Number(process.env.WIDTH), height: 900, deviceScaleFactor: 1, mobile: true });
 await cdp('Network.setCookie', { name: 'fp_session', value: session, url: base });
 const csv = await (await fetch(`${base}/api/repos/acme/shop/export?format=csv`, { headers: { cookie: `fp_session=${session}` } })).text();
 const flakyId = csv.split('\n').find((l) => l.includes('demo flaky'))!.split(',')[1];
 const PAGES = [
+  ['landing', '/', 'light'],
   ['repos', '/repos', 'light'],
-  ['run', `/repos/acme/shop/runs/${RUN_ID}`, 'light'],
-  ['run-dark', `/repos/acme/shop/runs/${RUN_ID}`, 'dark'],
   ['overview', '/repos/acme/shop', 'light'],
+  ['run', `/repos/acme/shop/runs/${RUN_ID}`, 'light'],
   ['tests-flaky', '/repos/acme/shop/tests?state=flaky', 'light'],
   ['test', `/repos/acme/shop/tests/${flakyId}`, 'light'],
-  ['test-dark', `/repos/acme/shop/tests/${flakyId}`, 'dark'],
   ['analytics', '/repos/acme/shop/analytics?period=day', 'light'],
   ['setup', '/repos/acme/shop/setup', 'light'],
+  ['inputs', '/inputs', 'light'],
 ] as const;
 for (const [name, path, scheme] of PAGES) {
   await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
