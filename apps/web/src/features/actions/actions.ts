@@ -13,7 +13,8 @@ import type { WorkflowRun } from '@/lib/github';
 import type { ActionResult } from './ActionForm';
 import { FIX_LABEL, PREFS_COOKIE, STRESS_WORKFLOW, applyEdits, issueBody, marker, parseFixLimit, prBody, readFixLimit, safeRepoPath, unsuitable, validRef } from './fix';
 import type { AiFix } from './fix';
-import { listFixItems, repoAccess, repoApi, safeHref, writeError } from './github';
+import { findSetupPr, listFixItems, readWorkflows, repoAccess, repoApi, safeHref, writeError } from './github';
+import { SETUP_BRANCH, planSetup, setupPrBody } from './setupPlan';
 
 const NAME = /^[A-Za-z0-9_.-]{1,100}$/;
 const enc = encodeURIComponent;
@@ -116,6 +117,56 @@ export async function rerunTests(_prev: ActionResult | null, fd: FormData): Prom
       message: `Re-run started: ${label} attempt ${run.run_attempt + 1} on the same commit ${run.head_sha.slice(0, 7)} (${mode === 'failed' ? 'failed jobs only' : 'all jobs'}). Flakeprint compares it with the earlier attempts once it records the results.`,
       ...(url ? { url } : {}),
     };
+  });
+}
+
+/**
+ * "Setup Flakeprint": adds the Flakeprint step to the workflow that runs the tests and opens a pull
+ * request with the user's account. The plan is made again here from the repository itself, never
+ * from the form; nothing is merged. Editing workflow files needs the app's Workflows permission.
+ */
+export async function setupFlakeprint(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  return asWriter(fd, async ({ gh, owner, repo, login, defaultBranch }) => {
+    const api = repoApi(owner, repo);
+    const open = await findSetupPr(gh, owner, repo);
+    if (open) {
+      const url = safeHref(open.html_url);
+      return { ok: false, message: `A setup pull request is already open: #${open.number}. Review and merge it.`, ...(url ? { url } : {}) };
+    }
+    const files = await readWorkflows(gh, owner, repo, defaultBranch);
+    const plan = planSetup(files.map((f) => ({ path: f.path, text: f.text })));
+    if (!plan.ok) return fail('already' in plan ? `Flakeprint is already set up: ${plan.already} uses it.` : `Flakeprint cannot set this up automatically: ${plan.reason}. Use the manual steps on the setup page.`);
+    const file = files.find((f) => f.path === plan.path)!;
+
+    let branch = SETUP_BRANCH;
+    try {
+      const head = await gh.request<{ object: { sha: string } }>(`${api}/git/ref/heads/${defaultBranch.split('/').map(enc).join('/')}`, { cache: false });
+      try {
+        await gh.send('POST', `${api}/git/refs`, { ref: `refs/heads/${branch}`, sha: head.object.sha });
+      } catch (e) {
+        if (!(e instanceof GitHubError && e.status === 422)) throw e;
+        branch += `-${Date.now().toString(36).slice(-6)}`; // a branch from an earlier, closed attempt
+        await gh.send('POST', `${api}/git/refs`, { ref: `refs/heads/${branch}`, sha: head.object.sha });
+      }
+    } catch (e) {
+      return fail(writeError(e, 'Contents', 'create the setup branch'));
+    }
+    try {
+      await gh.send('PUT', `${api}/contents/${plan.path.split('/').map(enc).join('/')}`, { message: `ci: add Flakeprint to ${plan.path}`, content: Buffer.from(plan.content, 'utf8').toString('base64'), sha: file.sha, branch });
+    } catch (e) {
+      // Don't leave an empty branch behind.
+      await gh.send('DELETE', `${api}/git/refs/heads/${branch.split('/').map(enc).join('/')}`, {}).catch(() => undefined);
+      return fail(writeError(e, 'Workflows', `edit ${plan.path}`));
+    }
+    let pr: { number: number; html_url: string };
+    try {
+      pr = await gh.send('POST', `${api}/pulls`, { title: `Add Flakeprint to ${plan.path}`, head: branch, base: defaultBranch, body: setupPrBody(plan, login) });
+    } catch (e) {
+      return fail(`${writeError(e, 'Pull requests', 'open the pull request')} The change is on branch ${branch}.`);
+    }
+    revalidatePath(`/repos/${owner}/${repo}`);
+    const url = safeHref(pr.html_url);
+    return { ok: true, message: `Opened pull request #${pr.number}: ${plan.changes.join('; ')}. Merge it, then run your tests once.`, ...(url ? { url } : {}) };
   });
 }
 

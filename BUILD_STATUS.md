@@ -199,8 +199,8 @@ Do this when hosting. Never paste secret values in chat.
    - Callback URL: `https://<your-domain>/api/auth/callback`. For local use, also add `http://localhost:3000/api/auth/callback`.
    - Check **Expire user authorization tokens**.
    - Webhook: **uncheck Active**. The dashboard polls the API.
-   - Repository permissions: *Contents: Read & write*, *Pull requests: Read & write*, *Issues: Read & write*, *Actions: Read & write*, *Metadata: Read*. Nothing else. No private key is needed.
-   - The app writes only when a user with write access to the repository clicks an action (Run stress, Propose fix), using that user's own token; fix PRs are drafts and are never merged automatically. After you raise the permissions, every installation owner must approve them on GitHub before the actions work there; until then the dashboard shows which permission is missing.
+   - Repository permissions: *Contents: Read & write*, *Pull requests: Read & write*, *Issues: Read & write*, *Actions: Read & write*, *Workflows: Read & write* (only for the Setup Flakeprint button, which edits a file in `.github/workflows`), *Metadata: Read*. Nothing else. No private key is needed.
+   - The app writes only when a user with write access to the repository clicks an action (Run stress, Re-run, Propose fix, Setup Flakeprint), using that user's own token; fix PRs are drafts and are never merged automatically. After you raise the permissions, every installation owner must approve them on GitHub before the actions work there; until then the dashboard shows which permission is missing.
    - Where can it be installed: *Only on this account* (private beta).
 2. Note the **Client ID** and generate a **client secret**.
 3. **Install** the app on the repositories that use the Action.
@@ -341,3 +341,12 @@ Owner to do:
 - Owner request: tests that already ran can be run again on the same project. Server Action `rerunTests` (`features/actions/actions.ts`) + `RerunTests` buttons (`sections.tsx`): "Re-run failed jobs" (hidden when the run succeeded) and "Re-run all jobs" → `POST /actions/runs/{id}/rerun-failed-jobs` or `/rerun` with the user's token. Re-checks session, push access and that the run has finished; needs *Actions: Read & write* (already in the v0.10 app permissions).
 - Shown on the Project Overview (latest recorded run) and on every run page.
 - Acceptance test: buttons, POST paths with the user token, input validation, cross-origin refusal, success run (no failed-jobs button), in-progress refusal, no push access → nothing written. `pnpm check` passes (268 tests: core 165, web 18 + 16 acceptance, action 29 + 8 e2e, cli 9, mcp 4, backend 19).
+
+### Session 7c, 2026-11-29: Setup Flakeprint button (branch `feat/setup-button`)
+- Owner request: instead of sending people to the setup guide, a **Setup Flakeprint** button does the work. Server Action `setupFlakeprint` (`features/actions/actions.ts`) + `SetupFlakeprint` (`sections.tsx`), planner `features/actions/setupPlan.ts`.
+- What it does, with the user's own token and only for users with push access: reads `.github/workflows/*.yml` on the default branch, picks the first job with a test step (core `scanWorkflow`), and edits that file line by line (comments and formatting kept): an `id:` on the test step if it has none, the `raunaksahahere/flakeprint@v0` step right after it (`if: !cancelled()`, `results`, `test-outcome`, `matrix` for matrix jobs), and job-level permissions `contents: write`, `actions: read`, `pull-requests: write` merged with what the workflow already grants. The edit is parsed again (`yaml` 2.9.1, same pin as core) and checked before use. Then branch `flakeprint/setup` → commit → a normal (not draft) PR with marker `<!-- flakeprint-setup -->`. Nothing is merged.
+- Refuses instead of guessing: no workflow files, no test step, `permissions: read-all`-style scalars, layouts it cannot edit, already set up, or a setup PR already open. Those cases show the reason and keep the manual guide.
+- Shown on the Project Overview when the repo has no data branch (replacing the "Open the setup guide" link, which stays as "Prefer to do it by hand?") and at the top of the setup page.
+- **Owner action needed:** add *Workflows: Read & write* to the GitHub App, and installation owners must approve it. Without it the button reports "needs Workflows: Read & write" and deletes the empty branch it created.
+- `GitHubClient.request/send` now allow `DELETE`.
+- Tests: 6 planner unit tests (`test/unit/setupPlan.test.ts`) + 1 acceptance test (PR opened with the user token, file content, duplicate PR, missing Workflows permission, no push access, already set up, a repo with no workflows). `pnpm check` passes: 275 tests.

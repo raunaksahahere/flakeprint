@@ -4,7 +4,9 @@ import { Badge, Panel, Table } from '@/components/ui';
 import { backendConfig } from '@/features/history/backend';
 import type { GitHubClient, WorkflowRun } from '@/lib/github';
 import { ActionForm } from './ActionForm';
-import { proposeFix, rerunTests, runStress, savePrefs, syncRepo } from './actions';
+import { proposeFix, rerunTests, runStress, savePrefs, setupFlakeprint, syncRepo } from './actions';
+import { findSetupPr, readWorkflows } from './github';
+import { planSetup } from './setupPlan';
 import { MAX_FIX_LINES, PREFS_COOKIE, STRESS_WORKFLOW, readFixLimit, safeRepoPath } from './fix';
 import { listFixItems, listStressRuns, repoAccess, safeHref } from './github';
 
@@ -177,6 +179,44 @@ export async function RerunTests({ gh, owner, repo, run }: { gh: GitHubClient; o
         Run every job of {label} again on the same commit, as attempt {run.run_attempt + 1}.
       </ActionForm>
     </>
+  );
+}
+
+/**
+ * "Setup Flakeprint": shows what will change, then opens a pull request that adds the step.
+ * The action plans again on the server; this preview is only for the reader.
+ */
+export async function SetupFlakeprint({ gh, owner, repo }: { gh: GitHubClient; owner: string; repo: string }) {
+  const a = await access(gh, owner, repo);
+  if ('error' in a) return <Panel role="alert">Could not check your access to {owner}/{repo}: {a.error}</Panel>;
+  const defaultBranch = a.defaultBranch;
+  let pr, plan;
+  try {
+    [pr, plan] = await Promise.all([findSetupPr(gh, owner, repo), readWorkflows(gh, owner, repo, defaultBranch).then((f) => planSetup(f))]);
+  } catch (e) {
+    return <Panel role="alert">Could not read the workflows of {owner}/{repo}: {(e as Error).message}</Panel>;
+  }
+  if (pr) {
+    return (
+      <p>
+        A setup pull request is open: <Ext href={pr.html_url}>#{pr.number}</Ext>. Merge it, then run your tests once.
+      </p>
+    );
+  }
+  if (!plan.ok) return <p>{'already' in plan ? <>Flakeprint is already set up: <code>{plan.already}</code> uses it.</> : <>Automatic setup is not possible: {plan.reason}. Use the manual steps on the setup page.</>}</p>;
+  if (!a.push) return <p>You need write access to {owner}/{repo} to run actions.</p>;
+  return (
+    <ActionForm action={setupFlakeprint} label="Setup Flakeprint" name={`Setup Flakeprint on ${owner}/${repo}`}>
+      <Hidden owner={owner} repo={repo} />
+      Opens a pull request with your GitHub account that edits <code>{plan.path}</code>:
+      <ul>
+        {plan.changes.map((c) => (
+          <li key={c}>{c.replace(/`/g, '')}</li>
+        ))}
+      </ul>
+      Check that the test step writes reports matching <code>{plan.reportGlob}</code>
+      {plan.hint ? ` (${plan.framework}: ${plan.hint.replace(/`/g, '')})` : ''}. Nothing is merged automatically.
+    </ActionForm>
   );
 }
 

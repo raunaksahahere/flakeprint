@@ -9,6 +9,7 @@ All notable changes to this project are documented here. The format follows
 ### Added
 - **New dashboard design** (from flakeprint-frontend): landing page, Projects Home, Project Overview with same-commit flake cards, commit findings and Live Stress & Check Logs (`GET /api/repos/{owner}/{repo}/logs`), and an Action Inputs page generated from `action.yml`. Sign-in stays GitHub only.
 - **Re-run tests on the same commit** (Project Overview and the run page), for users with write access: "Re-run failed jobs" or "Re-run all jobs" of a finished workflow run, with the user's own GitHub token (needs the app's *Actions: Read & write*). GitHub creates the next attempt on the same commit, which Flakeprint compares with the earlier ones.
+- **Setup Flakeprint button** (Project Overview of a repo that is not set up yet, and the setup page), for users with write access: opens a pull request with the user's own GitHub token that adds the Flakeprint step and the permissions it needs to the workflow job that runs the tests. Comments and formatting in the file are kept, the edited file is checked before it is committed, and nothing is merged automatically. When the workflow cannot be edited safely it says why and the manual guide stays. Needs the GitHub App's *Workflows: Read & write* permission.
 
 ## [0.10.0] - 2026-11-29
 

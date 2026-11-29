@@ -1,5 +1,5 @@
 import { DEFAULT_CLASSIFY_OPTIONS } from '@flakeprint/core';
-import { RerunTests } from '@/features/actions/sections';
+import { RerunTests, SetupFlakeprint } from '@/features/actions/sections';
 import { AttemptActivity } from '@/features/dashboard/AttemptActivity';
 import type { AttemptBar } from '@/features/dashboard/AttemptActivity';
 import { CommitFindings } from '@/features/dashboard/CommitFindings';
@@ -123,17 +123,22 @@ export default async function RepoOverviewPage({ params }: { params: Promise<{ o
         </div>
 
         {!h.exists ? (
-          <section className="panel-white" role="status">
-            <p>
-              No <code>{cfg.dataBranch}</code> branch yet. Flakeprint has not recorded anything for this repository.
-            </p>
-            <p>
-              <a className="tab-pill active" href={`${base}/setup`}>
-                Open the setup guide
-              </a>{' '}
-              to generate the workflow step, then run your tests once.
-            </p>
-          </section>
+          <>
+            <section className="panel-white" role="status" style={{ marginBottom: '12px' }}>
+              <p>
+                No <code>{cfg.dataBranch}</code> branch yet. Flakeprint has not recorded anything for this repository.
+              </p>
+            </section>
+            <section className="panel-white product-page rerun-panel" aria-label="Setup Flakeprint">
+              <h2 className="block-title" style={{ margin: '0 0 4px' }}>
+                Setup Flakeprint
+              </h2>
+              <SetupFlakeprint gh={gh} owner={owner} repo={repo} />
+              <p className="greeting-sub" style={{ margin: '8px 0 0' }}>
+                Prefer to do it by hand? <a href={`${base}/setup`}>Open the setup guide</a>.
+              </p>
+            </section>
+          </>
         ) : (
           <>
             {lastRun ? (

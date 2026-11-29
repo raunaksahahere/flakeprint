@@ -1,5 +1,6 @@
 import { frameworkHint, scanWorkflow, suggestStep } from '@flakeprint/core';
 import { Panel, Table } from '@/components/ui';
+import { SetupFlakeprint } from '@/features/actions/sections';
 import { CopyButton } from '@/features/history/CopyButton';
 import { RepoNav } from '@/features/history/RepoNav';
 import { repoPage } from '@/features/history/repoPage';
@@ -25,6 +26,11 @@ export default async function SetupPage({ params }: { params: Promise<{ owner: s
     <main id="main" className="center-canvas product-page">
       <RepoNav owner={owner} repo={repo} current="Quickstart YAML" />
       <h1>Set up Flakeprint</h1>
+      <section className="rerun-panel" aria-label="Setup Flakeprint">
+        <h2>Let Flakeprint do it</h2>
+        <SetupFlakeprint gh={gh} owner={owner} repo={repo} />
+      </section>
+      <p>Or set it up by hand:</p>
       <h2>1. Checks</h2>
       <Table label="setup checks" head={['Check', 'Result', 'Details']}>
         {checks.map(([name, ok, detail]) => (

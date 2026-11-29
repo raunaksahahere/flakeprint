@@ -524,6 +524,83 @@ describe('repo actions (user token, write access only)', () => {
     }
   });
 
+  it('Setup Flakeprint: opens a PR that adds the step to the workflow, with the user token; refuses duplicates and repos already set up', async () => {
+    const SETUP = '/repos/acme/shop/setup';
+    const BUTTON = 'Setup Flakeprint on acme/shop';
+    const CI = '.github/workflows/ci.yml';
+    const original = state.files.get(CI)!;
+    const issues = state.issues;
+    state.issues = [];
+    try {
+      const jar = await signIn();
+      const html = await page(jar, SETUP);
+      expect(html).toContain(`aria-label="${BUTTON}"`);
+      expect(html).toContain('edits <code>.github/workflows/ci.yml</code>');
+      expect(html).toContain('Or set it up by hand');
+
+      // A repository with no workflow files explains why instead of offering the button.
+      const api = await page(jar, '/repos/acme/api');
+      expect(api).toContain('Automatic setup is not possible: there are no workflow files in .github/workflows');
+      expect(api).toContain('Open the setup guide');
+      expect(api).not.toContain('aria-label="Setup Flakeprint on');
+
+      expect((await submit(jar, html, SETUP, BUTTON, {}, 'https://evil.example')).status).toBeGreaterThanOrEqual(400);
+
+      const before = state.writes.length;
+      const r = await submit(jar, html, SETUP, BUTTON);
+      expect(r.html).toMatch(/"ok":true,"message":"Opened pull request #\d+: added the Flakeprint step after the test step of job `test`/);
+      const w = state.writes.slice(before);
+      expect(w.map((x) => `${x.method} ${x.path}`)).toEqual(['POST /repos/acme/shop/git/refs', 'PUT /repos/acme/shop/contents/.github/workflows/ci.yml', 'POST /repos/acme/shop/pulls']);
+      expect(w.every((x) => /^Bearer ghu_mocktoken/.test(x.auth ?? ''))).toBe(true);
+      expect(w[0]!.body).toEqual({ ref: 'refs/heads/flakeprint/setup', sha: SHA });
+      const edited = Buffer.from(w[1]!.body.content, 'base64').toString('utf8');
+      expect(w[1]!.body.branch).toBe('flakeprint/setup');
+      expect(edited).toContain('uses: raunaksahahere/flakeprint@v0');
+      expect(edited).toContain('test-outcome: ${{ steps.tests.outcome }}');
+      expect(edited).toContain('contents: write');
+      expect(edited.startsWith(original.split('jobs:')[0]!)).toBe(true);
+      expect(w[2]!.body).toMatchObject({ head: 'flakeprint/setup', base: 'main', title: 'Add Flakeprint to .github/workflows/ci.yml' });
+      expect(w[2]!.body.draft).toBeUndefined();
+      expect(w[2]!.body.body).toContain('<!-- flakeprint-setup -->');
+
+      // The open PR replaces the button, and a replayed form is refused.
+      expect(await page(jar, SETUP)).toContain('A setup pull request is open');
+      const n = state.writes.length;
+      expect((await submit(jar, html, SETUP, BUTTON)).html).toContain('A setup pull request is already open');
+      expect(state.writes.length).toBe(n);
+      state.issues = [];
+
+      // Without the Workflows permission: a clear message and the empty branch is removed.
+      state.failures[`PUT /repos/acme/shop/contents/${CI}`] = 403;
+      const denied = await submit(jar, html, SETUP, BUTTON);
+      expect(denied.html).toContain('needs Workflows: Read &amp; write');
+      const del = state.writes.at(-1)!;
+      expect(del.method).toBe('DELETE');
+      expect(del.path).toMatch(/^\/repos\/acme\/shop\/git\/refs\/heads\/flakeprint\/setup-[a-z0-9]+$/);
+      expect([...state.branches.keys()].filter((b) => b.startsWith('flakeprint/setup'))).toEqual(['flakeprint/setup']);
+      delete state.failures[`PUT /repos/acme/shop/contents/${CI}`];
+
+      // No push access: no button, replay refused, nothing written.
+      state.noPush.add('acme/shop');
+      const m = state.writes.length;
+      expect(await page(jar, SETUP)).not.toContain(`aria-label="${BUTTON}"`);
+      expect((await submit(jar, html, SETUP, BUTTON)).html).toContain('You need write access to acme/shop to run actions.');
+      expect(state.writes.length).toBe(m);
+      state.noPush.delete('acme/shop');
+
+      // Already set up.
+      state.files.set(CI, `${original}      - uses: raunaksahahere/flakeprint@v0\n`);
+      expect(await page(jar, SETUP)).toContain('Flakeprint is already set up: <code>.github/workflows/ci.yml</code> uses it.');
+      expect((await submit(jar, html, SETUP, BUTTON)).html).toContain('Flakeprint is already set up');
+      expect(state.writes.length).toBe(m);
+    } finally {
+      state.files.set(CI, original);
+      state.issues = issues;
+      state.noPush.delete('acme/shop');
+      for (const b of [...state.branches.keys()]) if (b.startsWith('flakeprint/setup')) state.branches.delete(b);
+    }
+  });
+
   it('logs: stress runs and labelled fix PRs/issues render; errors show as text', async () => {
     state.issues = [
       { number: 90, title: 'Flakeprint: proposed fix for x', body: '<!-- flakeprint-fix:aaaa -->', state: 'open', draft: true, pull_request: { merged_at: null }, user: { login: 'other-dev' }, labels: [{ name: 'flakeprint-fix' }], html_url: `${state.baseUrl}/acme/shop/pull/90`, created_at: '2026-11-28T12:00:00Z' },
