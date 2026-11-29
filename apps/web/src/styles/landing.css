@@ -1399,7 +1399,7 @@ section {
 .preview-nav.selected {
   background: #CCFF00;
   color: #0D0D0D;
-  border-radius: 5px;
+  border-radius: 12px;
 }
 
 .preview-content {
@@ -1429,7 +1429,8 @@ section {
   font: 10px 'JetBrains Mono', monospace;
   color: #A0A0A0;
   border: 1px solid #303030;
-  padding: 9px;
+  border-radius: 999px;
+  padding: 9px 14px;
 }
 
 .preview-stats {
@@ -1442,7 +1443,7 @@ section {
   padding: 16px;
   background: #191919;
   border: 1px solid #303030;
-  border-radius: 5px;
+  border-radius: 14px;
 }
 
 .preview-stats strong {
@@ -1463,7 +1464,7 @@ section {
 
 .chart-panel {
   border: 1px solid #303030;
-  border-radius: 6px;
+  border-radius: 16px;
   margin-top: 20px;
   padding: 20px;
 }
@@ -1743,6 +1744,7 @@ footer {
 .site .nav-button {
   background: #20211E;
   color: #FAFAFA;
+  border-radius: 999px;
 }
 
 /* HERO */
@@ -1817,13 +1819,14 @@ footer {
   background: #CCFF00;
   color: #20211E;
   border: 1px solid #20211E;
-  border-radius: 5px;
+  border-radius: 999px;
 }
 
 .site .secondary {
   color: #20211E !important;
   background: transparent;
   border: 1px solid #BDBBB0;
+  border-radius: 999px;
 }
 
 /* ORIGINAL MASCOT */
@@ -1879,6 +1882,10 @@ footer {
   color: #20211E !important;
 }
 
+.site .run-ticket {
+  border-radius: 18px;
+}
+
 .site .run-ticket.pass {
   background: #20211E;
   color: #CCFF00;
@@ -1914,6 +1921,7 @@ footer {
   background: transparent;
   color: #20211E !important;
   padding-block: 24px;
+  border-radius: 18px;
 }
 
 .site .feature h3 {
@@ -1936,6 +1944,7 @@ footer {
 .site .feature-top svg {
   color: #20211E !important;
   background: #CCFF00;
+  border-radius: 12px;
 }
 
 /* WORKSPACE PREVIEW */
@@ -1943,6 +1952,11 @@ footer {
 .site .workspace-section {
   background: #191919;
   color: #FAFAFA;
+}
+
+.site .workspace-frame {
+  border-radius: 20px;
+  overflow: hidden;
 }
 
 .site .workspace-section h2,
@@ -1988,6 +2002,13 @@ footer {
   color: #FAFAFA;
   min-width: 0;
   transform: none;
+  border-radius: 18px;
+  overflow: hidden;
+}
+
+.site .history-pass,
+.site .history-fail {
+  border-radius: 4px;
 }
 
 .site .terminal-body {

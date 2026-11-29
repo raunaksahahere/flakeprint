@@ -1,4 +1,4 @@
-﻿/* FLAKEPRINT — DEVELOPER UNIVERSE */
+/* FLAKEPRINT — DEVELOPER UNIVERSE */
 
 .site .hero {
   padding-bottom: 120px;
@@ -41,7 +41,7 @@
   white-space: nowrap;
   padding: 12px 16px;
   border: 1px solid #20211E;
-  border-radius: 5px;
+  border-radius: 14px;
   background: #191919;
   color: #FAFAFA;
   box-shadow: 3px 3px 0 #20211E25;
@@ -127,7 +127,7 @@
   right: 4%;
   top: 39%;
   width: 220px;
-  border-radius: 6px;
+  border-radius: 16px;
   background: #191919;
   color: #FAFAFA;
   border: 1px solid #303030;
