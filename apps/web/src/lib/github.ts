@@ -127,7 +127,7 @@ export class GitHubClient {
     this.tokenKey = createHash('sha256').update(token).digest('hex').slice(0, 16);
   }
 
-  async request<T>(path: string, opts: { cache?: boolean; method?: 'POST' | 'PUT' | 'PATCH'; body?: unknown } = {}): Promise<T> {
+  async request<T>(path: string, opts: { cache?: boolean; method?: 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown } = {}): Promise<T> {
     const url = path.startsWith('http') ? path : `${this.apiUrl}${path}`;
     const key = `${this.tokenKey} ${url}`;
     // Writes are never cached and never retried (a retried POST could open a second PR).
@@ -182,7 +182,7 @@ export class GitHubClient {
     return out;
   }
 
-  send<T>(method: 'POST' | 'PUT' | 'PATCH', path: string, body: unknown): Promise<T> {
+  send<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body: unknown): Promise<T> {
     return this.request<T>(path, { method, body });
   }
 

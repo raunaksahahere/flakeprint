@@ -297,6 +297,14 @@ export async function startMockGitHub(): Promise<{ state: MockState; close: () =
           it.labels.push(...(body.labels as string[]).map((name) => ({ name })));
           return send(req, res, 200, it.labels, state);
         }
+        if (req.method === 'DELETE' && rest.startsWith('/git/refs/heads/')) {
+          const name = decodeURIComponent(rest.slice('/git/refs/heads/'.length));
+          if (!state.branches.delete(name)) return send(req, res, 422, { message: 'Reference does not exist' }, state);
+          res.writeHead(204);
+          res.end();
+          state.requests.at(-1)!.status = 204;
+          return;
+        }
         return send(req, res, 404, { message: 'Not Found' }, state);
       }
       if (failure) return send(req, res, failure, { message: 'Resource not accessible by integration' }, state);
@@ -308,6 +316,7 @@ export async function startMockGitHub(): Promise<{ state: MockState; close: () =
         const all = state.issues.filter((i) => !label || i.labels.some((l) => l.name === label));
         return send(req, res, 200, all.slice((page - 1) * perPage, page * perPage), state);
       }
+      if (rest === '/pulls') return send(req, res, 200, state.issues.filter((i: any) => 'head' in i && i.state === (url.searchParams.get('state') ?? 'open')), state);
       if (rest === '/git/ref/heads/main') return send(req, res, 200, { ref: 'refs/heads/main', object: { sha: SHA } }, state);
       if (rest === '/actions/runs') return send(req, res, 200, { total_count: 1, workflow_runs: full === `${OWNER}/shop` ? [runJson(state, state.runAttempt)] : [] }, state);
       if (rest === `/actions/runs/${RUN_ID}`) return send(req, res, 200, runJson(state, state.runAttempt), state);

@@ -2,6 +2,7 @@ import 'server-only';
 import { GitHubError } from '@/lib/github';
 import type { GitHubClient, Repo } from '@/lib/github';
 import { FIX_LABEL, STRESS_WORKFLOW } from './fix';
+import { SETUP_MARKER } from './setupPlan';
 
 const enc = encodeURIComponent;
 export const repoApi = (owner: string, repo: string) => `/repos/${enc(owner)}/${enc(repo)}`;
@@ -71,4 +72,33 @@ export async function listStressRuns(gh: GitHubClient, owner: string, repo: stri
     if (e instanceof GitHubError && e.status === 404) return undefined;
     throw e;
   }
+}
+
+export interface WorkflowFile {
+  path: string;
+  sha: string;
+  text: string;
+}
+
+/** The YAML files in .github/workflows on a ref, with their blob shas (needed to update one). */
+export async function readWorkflows(gh: GitHubClient, owner: string, repo: string, ref: string, max = 20): Promise<WorkflowFile[]> {
+  const dir = (await gh.listDir(owner, repo, '.github/workflows')).filter((f) => f.type === 'file' && /\.ya?ml$/.test(f.name)).slice(0, max);
+  const out = await Promise.all(
+    dir.map(async (f) => {
+      try {
+        const b = await gh.request<{ type?: string; encoding?: string; content?: string; sha: string }>(`${repoApi(owner, repo)}/contents/${f.path.split('/').map(enc).join('/')}?ref=${enc(ref)}`, { cache: false });
+        return b.type === 'file' && b.encoding === 'base64' && typeof b.content === 'string' ? { path: f.path, sha: b.sha, text: Buffer.from(b.content, 'base64').toString('utf8') } : undefined;
+      } catch (e) {
+        if (e instanceof GitHubError && (e.status === 404 || e.status === 403)) return undefined;
+        throw e;
+      }
+    }),
+  );
+  return out.filter((f): f is WorkflowFile => !!f);
+}
+
+/** An open pull request made by "Setup Flakeprint" (found by the marker in its body). */
+export async function findSetupPr(gh: GitHubClient, owner: string, repo: string): Promise<{ number: number; html_url: string } | undefined> {
+  const prs = await gh.request<Array<{ number: number; html_url: string; body?: string | null }>>(`${repoApi(owner, repo)}/pulls?state=open&per_page=100`, { cache: false });
+  return prs.find((p) => p.body?.includes(SETUP_MARKER));
 }
