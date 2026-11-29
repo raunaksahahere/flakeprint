@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- **New dashboard design** (from flakeprint-frontend): landing page, Projects Home, Project Overview with same-commit flake cards, commit findings and Live Stress & Check Logs (`GET /api/repos/{owner}/{repo}/logs`), and an Action Inputs page generated from `action.yml`. Sign-in stays GitHub only.
+- **Re-run tests on the same commit** (Project Overview and the run page), for users with write access: "Re-run failed jobs" or "Re-run all jobs" of a finished workflow run, with the user's own GitHub token (needs the app's *Actions: Read & write*). GitHub creates the next attempt on the same commit, which Flakeprint compares with the earlier ones.
+
 ## [0.10.0] - 2026-11-29
 
 ### Added

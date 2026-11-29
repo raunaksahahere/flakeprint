@@ -463,6 +463,67 @@ describe('repo actions (user token, write access only)', () => {
     expect(d.auth).toMatch(/^Bearer ghu_mocktoken/);
   });
 
+  it('re-run tests on the same commit: failed or all jobs, with the user token; write access and a finished run required', async () => {
+    const OVERVIEW = '/repos/acme/shop';
+    const RUN = `/repos/acme/shop/runs/${RUN_ID}`;
+    const FAILED = `Re-run failed jobs of run ${RUN_ID}`;
+    const ALL = `Re-run all jobs of run ${RUN_ID}`;
+    const saved = { status: state.runStatus, conclusion: state.runConclusion };
+    state.runStatus = 'completed';
+    state.runConclusion = 'failure';
+    try {
+      const jar = await signIn();
+      const overview = await page(jar, OVERVIEW);
+      expect(overview).toContain('Re-run tests');
+      expect(overview).toContain(`aria-label="${FAILED}"`);
+      const runHtml = await page(jar, RUN);
+      expect(runHtml).toContain('Re-run tests on the same commit');
+      expect(runHtml).toContain(`aria-label="${ALL}"`);
+
+      const before = state.writes.length;
+      expect((await submit(jar, overview, OVERVIEW, FAILED, { runId: 'x1' })).html).toContain('Invalid workflow run.');
+      expect((await submit(jar, overview, OVERVIEW, FAILED, { mode: 'everything' })).html).toContain('Choose failed jobs or all jobs.');
+      expect((await submit(jar, overview, OVERVIEW, FAILED, {}, 'https://evil.example')).status).toBeGreaterThanOrEqual(400);
+      expect(state.writes.length).toBe(before);
+
+      const failed = await submit(jar, overview, OVERVIEW, FAILED);
+      expect(failed.html).toContain(`Re-run started: ci #12 attempt ${state.runAttempt + 1} on the same commit`);
+      let w = state.writes.at(-1)!;
+      expect([w.method, w.path]).toEqual(['POST', `/repos/acme/shop/actions/runs/${RUN_ID}/rerun-failed-jobs`]);
+      expect(w.auth).toMatch(/^Bearer ghu_mocktoken/);
+
+      const all = await submit(jar, runHtml, RUN, ALL);
+      expect(all.html).toContain('all jobs');
+      w = state.writes.at(-1)!;
+      expect(w.path).toBe(`/repos/acme/shop/actions/runs/${RUN_ID}/rerun`);
+
+      // A successful run has nothing failed to re-run; only "all jobs" is offered.
+      state.runConclusion = 'success';
+      const green = await page(jar, OVERVIEW);
+      expect(green).not.toContain(`aria-label="${FAILED}"`);
+      expect((await submit(jar, overview, OVERVIEW, FAILED)).html).toContain('has no failed jobs');
+
+      // Still running: no buttons, and a replayed form is refused.
+      state.runStatus = 'in_progress';
+      state.runConclusion = null;
+      expect(await page(jar, RUN)).toContain('Re-running becomes available when it finishes');
+      expect((await submit(jar, runHtml, RUN, ALL)).html).toContain('is still in_progress');
+
+      // Without push permission nothing is written.
+      state.runStatus = 'completed';
+      state.runConclusion = 'failure';
+      state.noPush.add('acme/shop');
+      const n = state.writes.length;
+      expect(await page(jar, OVERVIEW)).not.toContain(`aria-label="${FAILED}"`);
+      expect((await submit(jar, overview, OVERVIEW, FAILED)).html).toContain('You need write access to acme/shop to run actions.');
+      expect(state.writes.length).toBe(n);
+    } finally {
+      state.noPush.delete('acme/shop');
+      state.runStatus = saved.status;
+      state.runConclusion = saved.conclusion;
+    }
+  });
+
   it('logs: stress runs and labelled fix PRs/issues render; errors show as text', async () => {
     state.issues = [
       { number: 90, title: 'Flakeprint: proposed fix for x', body: '<!-- flakeprint-fix:aaaa -->', state: 'open', draft: true, pull_request: { merged_at: null }, user: { login: 'other-dev' }, labels: [{ name: 'flakeprint-fix' }], html_url: `${state.baseUrl}/acme/shop/pull/90`, created_at: '2026-11-28T12:00:00Z' },

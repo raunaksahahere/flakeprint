@@ -1,4 +1,5 @@
 import { DEFAULT_CLASSIFY_OPTIONS } from '@flakeprint/core';
+import { RerunTests } from '@/features/actions/sections';
 import { AttemptActivity } from '@/features/dashboard/AttemptActivity';
 import type { AttemptBar } from '@/features/dashboard/AttemptActivity';
 import { CommitFindings } from '@/features/dashboard/CommitFindings';
@@ -60,6 +61,9 @@ export default async function RepoOverviewPage({ params }: { params: Promise<{ o
     .reverse()
     .map((a) => ({ key: `${a.runId}-${a.runAttempt}-${a.job}-${a.recordedAt}`, runId: a.runId, runAttempt: a.runAttempt, job: a.job, sha: a.sha, passed: a.counts.passed, failed: a.counts.failed + a.counts.error, total: a.counts.total }));
   const exportBase = `/api/repos/${owner}/${repo}/export`;
+  // The most recent run Flakeprint recorded: the one to re-run on the same commit.
+  const lastRecorded = o.recent[0];
+  const lastRun = lastRecorded ? await gh.getRun(owner, repo, lastRecorded.runId).catch(() => undefined) : undefined;
 
   return (
     <>
@@ -132,6 +136,22 @@ export default async function RepoOverviewPage({ params }: { params: Promise<{ o
           </section>
         ) : (
           <>
+            {lastRun ? (
+              <section className="panel-white product-page rerun-panel no-print" aria-label="Re-run tests">
+                <h2 className="block-title" style={{ margin: '0 0 4px' }}>
+                  Re-run tests
+                </h2>
+                <p className="greeting-sub" style={{ margin: '0 0 6px' }}>
+                  Latest recorded run:{' '}
+                  <a href={`${base}/runs/${lastRun.id}`}>
+                    {lastRun.name ?? 'workflow'} #{lastRun.run_number}
+                  </a>{' '}
+                  · attempt {lastRun.run_attempt} · commit <code>{lastRun.head_sha.slice(0, 7)}</code> · {lastRun.status === 'completed' ? (lastRun.conclusion ?? 'completed') : (lastRun.status ?? 'queued')}. Other runs can be re-run from <a href={`${base}/runs`}>Workflow Runs</a>.
+                </p>
+                <RerunTests gh={gh} owner={owner} repo={repo} run={lastRun} />
+              </section>
+            ) : null}
+
             <h2 className="block-title">
               Same-Commit Flakes<span className="block-sup">({flakes.length})</span>
             </h2>

@@ -2,9 +2,9 @@ import 'server-only';
 import { cookies } from 'next/headers';
 import { Badge, Panel, Table } from '@/components/ui';
 import { backendConfig } from '@/features/history/backend';
-import type { GitHubClient } from '@/lib/github';
+import type { GitHubClient, WorkflowRun } from '@/lib/github';
 import { ActionForm } from './ActionForm';
-import { proposeFix, runStress, savePrefs, syncRepo } from './actions';
+import { proposeFix, rerunTests, runStress, savePrefs, syncRepo } from './actions';
 import { MAX_FIX_LINES, PREFS_COOKIE, STRESS_WORKFLOW, readFixLimit, safeRepoPath } from './fix';
 import { listFixItems, listStressRuns, repoAccess, safeHref } from './github';
 
@@ -138,6 +138,45 @@ export async function ProposeFix({ gh, owner, repo, idHash, name, file }: { gh: 
       <input type="hidden" name="idHash" value={idHash} />
       Sends the observed facts and <code>{file}</code> (up to {MAX_FIX_LINES} lines) to the AI backend, then opens a draft PR with your GitHub account, or an issue if the change cannot be applied. Nothing is merged automatically.
     </ActionForm>
+  );
+}
+
+/**
+ * Re-run a finished workflow run on the same commit (failed jobs, or all jobs) with the user's
+ * GitHub account. Each re-run is a new attempt that Flakeprint compares with the earlier ones.
+ */
+export async function RerunTests({ gh, owner, repo, run }: { gh: GitHubClient; owner: string; repo: string; run: Pick<WorkflowRun, 'id' | 'name' | 'run_number' | 'run_attempt' | 'status' | 'conclusion' | 'head_sha'> }) {
+  const a = await access(gh, owner, repo);
+  if ('error' in a) return <Panel role="alert">Could not check your access to {owner}/{repo}: {a.error}</Panel>;
+  if (!a.push) return <p>You need write access to {owner}/{repo} to run actions.</p>;
+  const label = `${run.name ?? 'workflow'} #${run.run_number}`;
+  if (run.status !== 'completed') {
+    return (
+      <p>
+        {label} is still {run.status ?? 'running'}. Re-running becomes available when it finishes (reload the page).
+      </p>
+    );
+  }
+  const fields = (mode: 'failed' | 'all') => (
+    <>
+      <Hidden owner={owner} repo={repo} />
+      <input type="hidden" name="runId" value={String(run.id)} />
+      <input type="hidden" name="mode" value={mode} />
+    </>
+  );
+  return (
+    <>
+      {run.conclusion !== 'success' ? (
+        <ActionForm action={rerunTests} label="Re-run failed jobs" name={`Re-run failed jobs of run ${run.id}`}>
+          {fields('failed')}
+          Run the failed jobs of {label} again on commit <code>{run.head_sha.slice(0, 7)}</code> (attempt {run.run_attempt + 1}). A test that now passes is confirmed flaky; one that fails again is broken.
+        </ActionForm>
+      ) : null}
+      <ActionForm action={rerunTests} label="Re-run all jobs" name={`Re-run all jobs of run ${run.id}`}>
+        {fields('all')}
+        Run every job of {label} again on the same commit, as attempt {run.run_attempt + 1}.
+      </ActionForm>
+    </>
   );
 }
 

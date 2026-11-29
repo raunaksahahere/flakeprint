@@ -256,6 +256,12 @@ export async function startMockGitHub(): Promise<{ state: MockState; close: () =
           state.requests.at(-1)!.status = 204;
           return;
         }
+        if (req.method === 'POST' && (rest === `/actions/runs/${RUN_ID}/rerun` || rest === `/actions/runs/${RUN_ID}/rerun-failed-jobs`)) {
+          res.writeHead(201, { 'content-type': 'application/json' });
+          res.end('{}');
+          state.requests.at(-1)!.status = 201;
+          return;
+        }
         if (req.method === 'POST' && rest === '/labels') {
           if (state.labels.has(body.name)) return send(req, res, 422, { message: 'Validation Failed' }, state);
           state.labels.add(body.name);

@@ -3525,3 +3525,23 @@ a.new-space-btn {
   font-size: 11px;
   background: var(--bg-white);
 }
+
+/* Re-run tests (same commit, new attempt). */
+.rerun-panel {
+  margin-bottom: 20px;
+}
+.product-page .rerun-panel h2 {
+  margin-top: 0;
+}
+.product-page .rerun-panel,
+.rerun-panel.panel-white {
+  background: var(--bg-white);
+  border-radius: var(--radius-lg);
+  padding: 14px 18px;
+}
+.rerun-panel .filters {
+  margin: 8px 0 0;
+}
+.rerun-panel [role='status'] {
+  font-size: 12.5px;
+}

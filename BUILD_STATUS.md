@@ -336,3 +336,8 @@ Owner to do:
 - The existing product pages (tests, test, explain, compare, analytics, runs, run, setup) keep their content and are restyled. The light/dark theme toggle was dropped (the new design has a fixed palette). New dependency: `framer-motion` 14.14.0 (landing story).
 - Rebased onto v0.10.0 (repo actions, Propose fix): the actions/stress panels stay on Runs, Propose fix on the test page, fix-PR preferences on Projects Home; the landing states when Flakeprint writes.
 - `pnpm check` passes: 267 tests after the rebase (251 before it) (web unit 13, web acceptance 9 incl. logs API 200/401/404, inputs page, no password form). Visual check (`apps/web/test/visual-check.ts`) rendered landing, home, overview, run, tests, test, analytics, setup, inputs at 1280 px.
+
+### Session 7b, 2026-11-29: re-run tests on the same commit
+- Owner request: tests that already ran can be run again on the same project. Server Action `rerunTests` (`features/actions/actions.ts`) + `RerunTests` buttons (`sections.tsx`): "Re-run failed jobs" (hidden when the run succeeded) and "Re-run all jobs" → `POST /actions/runs/{id}/rerun-failed-jobs` or `/rerun` with the user's token. Re-checks session, push access and that the run has finished; needs *Actions: Read & write* (already in the v0.10 app permissions).
+- Shown on the Project Overview (latest recorded run) and on every run page.
+- Acceptance test: buttons, POST paths with the user token, input validation, cross-origin refusal, success run (no failed-jobs button), in-progress refusal, no push access → nothing written. `pnpm check` passes (268 tests: core 165, web 18 + 16 acceptance, action 29 + 8 e2e, cli 9, mcp 4, backend 19).

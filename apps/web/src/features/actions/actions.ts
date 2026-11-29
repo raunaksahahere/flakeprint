@@ -9,6 +9,7 @@ import { loadRepoHistory } from '@/features/history/load';
 import { getConfig } from '@/lib/config';
 import type { AppConfig } from '@/lib/config';
 import { GitHubClient, GitHubError } from '@/lib/github';
+import type { WorkflowRun } from '@/lib/github';
 import type { ActionResult } from './ActionForm';
 import { FIX_LABEL, PREFS_COOKIE, STRESS_WORKFLOW, applyEdits, issueBody, marker, parseFixLimit, prBody, readFixLimit, safeRepoPath, unsuitable, validRef } from './fix';
 import type { AiFix } from './fix';
@@ -78,6 +79,43 @@ export async function runStress(_prev: ActionResult | null, fd: FormData): Promi
     }
     revalidatePath(`/repos/${owner}/${repo}/runs`);
     return { ok: true, message: `Dispatched ${STRESS_WORKFLOW} on ${ref} with ${runs} run(s). It can take a few seconds to appear.`, url: `${cfg.githubWebUrl}/${enc(owner)}/${enc(repo)}/actions/workflows/${STRESS_WORKFLOW}` };
+  });
+}
+
+/**
+ * Re-run a finished workflow run (only its failed jobs, or all jobs). GitHub creates the next
+ * attempt of the same run on the same commit, which Flakeprint then compares with the earlier
+ * attempts: that is what turns a FAIL into a confirmed flake or a broken test.
+ */
+export async function rerunTests(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  return asWriter(fd, async ({ gh, owner, repo }) => {
+    const runId = String(fd.get('runId') ?? '');
+    const mode = String(fd.get('mode') ?? '');
+    if (!/^\d{1,20}$/.test(runId)) return fail('Invalid workflow run.');
+    if (mode !== 'failed' && mode !== 'all') return fail('Choose failed jobs or all jobs.');
+    const api = `${repoApi(owner, repo)}/actions/runs/${runId}`;
+    let run: WorkflowRun;
+    try {
+      run = await gh.request<WorkflowRun>(api, { cache: false });
+    } catch (e) {
+      return fail(e instanceof GitHubError && e.status === 404 ? `Run ${runId} was not found in ${owner}/${repo}.` : `Could not read run ${runId}: ${(e as Error).message}`);
+    }
+    const label = `${run.name ?? 'workflow'} #${run.run_number}`;
+    if (run.status !== 'completed') return fail(`${label} is still ${run.status ?? 'running'}. Re-run it once it has finished.`);
+    if (mode === 'failed' && run.conclusion === 'success') return fail(`${label} has no failed jobs. Use "Re-run all jobs" to run the tests again.`);
+    try {
+      await gh.send('POST', `${api}/${mode === 'failed' ? 'rerun-failed-jobs' : 'rerun'}`, {});
+    } catch (e) {
+      if (e instanceof GitHubError && e.status === 403 && /month|too old|retention|cannot be rerun|unable to re-?run/i.test(e.message)) return fail(`GitHub refused to re-run ${label}: ${e.message}`);
+      return fail(writeError(e, 'Actions', `re-run ${label}`));
+    }
+    revalidatePath(`/repos/${owner}/${repo}`);
+    const url = safeHref(run.html_url);
+    return {
+      ok: true,
+      message: `Re-run started: ${label} attempt ${run.run_attempt + 1} on the same commit ${run.head_sha.slice(0, 7)} (${mode === 'failed' ? 'failed jobs only' : 'all jobs'}). Flakeprint compares it with the earlier attempts once it records the results.`,
+      ...(url ? { url } : {}),
+    };
   });
 }
 
