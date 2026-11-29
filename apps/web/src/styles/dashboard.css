@@ -1797,6 +1797,33 @@ pre {
   border: 1.5px dashed #cfcec6;
 }
 
+.more-projects-row {
+  display: flex;
+  justify-content: flex-start;
+  margin: -12px 0 24px;
+}
+
+.more-projects-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1.5px solid #141414;
+  background: var(--bg-white);
+  color: #15803d;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 140ms ease, transform 140ms ease;
+}
+
+.more-projects-btn:hover {
+  background: var(--lime);
+  color: #141414;
+  transform: translateY(-1px);
+}
+
 .project-metrics {
   display: flex;
   align-items: center;
@@ -1806,6 +1833,14 @@ pre {
   border-top: 1px solid rgba(22, 26, 29, 0.1);
   font-size: 12.5px;
   font-weight: 600;
+}
+
+.project-metrics > span:last-child {
+  color: #15803d;
+}
+
+.project-card.lime .project-metrics > span:last-child {
+  color: #14532d;
 }
 
 /* Landing Page */
@@ -3204,6 +3239,12 @@ a.proj-dropdown-item {
 }
 a.work-title {
   display: block;
+  color: #15803d;
+}
+a.ev-link,
+.center-canvas .greeting-sub a,
+.center-canvas .panel-white a:not(.new-space-btn):not(.project-card):not(.feed-row) {
+  color: #15803d;
 }
 a.work-title:hover,
 a.ev-link:hover,
@@ -3329,6 +3370,7 @@ a.new-space-btn {
 .product-page a {
   text-decoration: none;
   font-weight: 600;
+  color: #15803d;
 }
 .product-page ul,
 .product-page ol {
@@ -3450,6 +3492,7 @@ a.new-space-btn {
 }
 .product-page input[type='search'],
 .product-page input[type='text'],
+.product-page input[type='number'],
 .product-page select {
   height: 36px;
   padding: 0 12px;
@@ -3567,6 +3610,30 @@ a.new-space-btn {
 .rerun-panel-prefs {
   flex: 0 0 auto;
   margin-left: auto;
+  background: var(--bg-stone);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 8px 12px;
+}
+.rerun-panel-prefs .filters {
+  margin: 0;
+  gap: 8px;
+}
+.rerun-panel-prefs label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.rerun-panel-prefs input[type='number'] {
+  height: 32px;
+  padding: 0 8px;
+  text-align: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  border-color: #141414;
 }
 
 /* Setup Flakeprint: top-bar button and its result. */

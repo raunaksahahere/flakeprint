@@ -3,6 +3,8 @@ import { EvidenceTable } from '@/features/dashboard/EvidenceTable';
 import { ago, projectSummary, recentFindings, shortName } from '@/features/dashboard/summary';
 import type { FindingView, ProjectSummary } from '@/features/dashboard/summary';
 import { loadRepoHistory } from '@/features/history/load';
+import { ProjectGrid } from '@/features/repos/ProjectGrid';
+import type { ProjectCardItem } from '@/features/repos/ProjectGrid';
 import { accessibleRepos } from '@/features/repos/repos';
 import { TopUtility } from '@/features/shell/TopUtility';
 
@@ -36,7 +38,23 @@ export default async function ReposPage() {
     .filter((x): x is typeof x & { summary: ProjectSummary } => !!x.summary?.exists)
     .sort((a, b) => (b.summary.lastRecordedAt ?? '').localeCompare(a.summary.lastRecordedAt ?? '') || a.r.fullName.localeCompare(b.r.fullName));
   const unadded = loaded.filter((x) => !x.summary?.exists);
-  const recentUnadded = unadded.slice(0, RECENT_UNADDED);
+  const addedItems: ProjectCardItem[] = added.map(({ r, summary: s }) => ({
+    fullName: r.fullName,
+    href: `/repos/${encodeURIComponent(r.owner)}/${encodeURIComponent(r.name)}`,
+    subtitle: `${s.suites.slice(0, 2).join(' / ') || 'recorded'}${s.suites.length > 2 ? ` +${s.suites.length - 2}` : ''}`,
+    healthyRateLabel: s.healthyRate !== undefined ? `${Math.round(s.healthyRate)}%` : '—',
+    search: `${r.fullName} ${s.suites.join(' ')}`,
+    metrics: { flaky: s.flaky, broken: s.broken, attempts: s.attempts, lastRun: ago(s.lastRecordedAt) },
+    cta: 'Open Overview →',
+  }));
+  const unaddedItems: ProjectCardItem[] = unadded.map(({ r, error }) => ({
+    fullName: r.fullName,
+    href: `/repos/${encodeURIComponent(r.owner)}/${encodeURIComponent(r.name)}`,
+    subtitle: error ? `Could not read history: ${error}` : `No ${cfg.dataBranch} branch yet · ${r.private ? 'private' : 'public'}`,
+    healthyRateLabel: '—',
+    search: r.fullName,
+    ...(error ? {} : { cta: 'Setup Flakeprint →' }),
+  }));
   const summaries = loaded.map((x) => x.summary).filter((s): s is ProjectSummary => !!s);
   const recorded = summaries.filter((s) => s.exists);
   const totalAttempts = summaries.reduce((t, s) => t + s.attempts, 0);
@@ -75,67 +93,34 @@ export default async function ReposPage() {
         </div>
 
         <h2 className="block-title">
-          Tested Projects<span className="block-sup" data-search-count="projects">({added.length})</span>
+          Tested Projects<span className="block-sup" data-search-count="projects">({Math.min(addedItems.length, RECENT_UNADDED)})</span>
+          {addedItems.length > RECENT_UNADDED ? (
+            <span className="block-sup">
+              · recent {RECENT_UNADDED} of {addedItems.length}
+            </span>
+          ) : null}
         </h2>
         {repos.length === 0 ? (
           <section className="panel-white">
             No repositories yet. <a href={installUrl}>Install the Flakeprint app</a> on a repository you can access, then reload.
           </section>
-        ) : added.length === 0 ? (
+        ) : addedItems.length === 0 ? (
           <section className="panel-white">No repositories have Flakeprint history yet. Set up Flakeprint on one of the recent repositories below.</section>
         ) : (
-          <div className="projects-2col" aria-label="tested repositories">
-            {added.map(({ r, summary: s }) => (
-              <a key={r.fullName} className="project-card lime" href={`/repos/${encodeURIComponent(r.owner)}/${encodeURIComponent(r.name)}`} data-search={`${r.fullName} ${s.suites.join(' ')}`} data-search-group="projects">
-                <div className="project-card-head">
-                  <div style={{ minWidth: 0 }}>
-                    <div className="project-card-name">{r.fullName}</div>
-                    <div className="project-card-suite">
-                      {`${s.suites.slice(0, 2).join(' / ') || 'recorded'}${s.suites.length > 2 ? ` +${s.suites.length - 2}` : ''}`}
-                    </div>
-                  </div>
-                  <div className="card-big-num tabular">{s.healthyRate !== undefined ? `${Math.round(s.healthyRate)}%` : '—'}</div>
-                </div>
-                <div className="project-metrics tabular">
-                  <span>Flaky: {s.flaky}</span>
-                  <span>Broken: {s.broken}</span>
-                  <span>Shards: {s.attempts}</span>
-                  <span>Last run: {ago(s.lastRecordedAt)}</span>
-                  <span>Open Overview →</span>
-                </div>
-              </a>
-            ))}
-          </div>
+          <ProjectGrid items={addedItems} variant="lime" ariaLabel="tested repositories" searchGroup="projects" initialLimit={RECENT_UNADDED} />
         )}
 
-        {recentUnadded.length > 0 ? (
+        {unaddedItems.length > 0 ? (
           <>
             <h2 className="block-title">
-              Unadded Projects<span className="block-sup" data-search-count="unadded">({recentUnadded.length})</span>
-              {unadded.length > RECENT_UNADDED ? (
+              Unadded Projects<span className="block-sup" data-search-count="unadded">({Math.min(unaddedItems.length, RECENT_UNADDED)})</span>
+              {unaddedItems.length > RECENT_UNADDED ? (
                 <span className="block-sup">
-                  · recent {RECENT_UNADDED} of {unadded.length}
+                  · recent {RECENT_UNADDED} of {unaddedItems.length}
                 </span>
               ) : null}
             </h2>
-            <div className="projects-2col" aria-label="unadded repositories">
-              {recentUnadded.map(({ r, error }) => (
-                <a key={r.fullName} className="project-card unadded" href={`/repos/${encodeURIComponent(r.owner)}/${encodeURIComponent(r.name)}`} data-search={r.fullName} data-search-group="unadded">
-                  <div className="project-card-head">
-                    <div style={{ minWidth: 0 }}>
-                      <div className="project-card-name">{r.fullName}</div>
-                      <div className="project-card-suite">
-                        {error ? `Could not read history: ${error}` : `No ${cfg.dataBranch} branch yet · ${r.private ? 'private' : 'public'}`}
-                      </div>
-                    </div>
-                    <div className="card-big-num tabular">—</div>
-                  </div>
-                  <div className="project-metrics tabular">
-                    {!error ? <span>Setup Flakeprint →</span> : null}
-                  </div>
-                </a>
-              ))}
-            </div>
+            <ProjectGrid items={unaddedItems} variant="unadded" ariaLabel="unadded repositories" searchGroup="unadded" initialLimit={RECENT_UNADDED} />
           </>
         ) : null}
         {repos.length > MAX_PROJECTS ? (

@@ -316,6 +316,7 @@ describe('dashboard v2', () => {
     try {
       const cappedHome = await page('/repos');
       expect(cappedHome).toContain('recent 4 of 7');
+      expect(cappedHome).toContain('More projects (3 more)');
       expect(cappedHome.match(/class="project-card unadded"/g)).toHaveLength(4);
     } finally {
       state.installations[1] = prevInst;
