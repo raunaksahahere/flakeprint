@@ -1,17 +1,20 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 
 interface TopUtilityProps {
   placeholder: string;
   action?: { label: string; extra: string; href: string; external?: boolean } | undefined;
+  /** A rendered action (e.g. a Server Action form) shown instead of `action`. */
+  actionNode?: ReactNode;
 }
 
 /**
  * Search pill + page action. The search filters the server-rendered items marked with
  * `data-search` inside the centre canvas (project cards, findings); `/` focuses it.
  */
-export function TopUtility({ placeholder, action }: TopUtilityProps) {
+export function TopUtility({ placeholder, action, actionNode }: TopUtilityProps) {
   const [q, setQ] = useState('');
   const input = useRef<HTMLInputElement>(null);
 
@@ -51,12 +54,12 @@ export function TopUtility({ placeholder, action }: TopUtilityProps) {
         <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} placeholder={placeholder} aria-label="Search" aria-keyshortcuts="/" />
       </div>
 
-      {action ? (
+      {actionNode ?? (action ? (
         <a className="new-space-btn action-pill-btn" style={{ width: 'auto', padding: '9px 18px' }} href={action.href} {...(action.external ? { target: '_blank', rel: 'noreferrer' } : {})}>
           <span>{action.label}</span>
           <span className="action-extra-words">{action.extra}</span>
         </a>
-      ) : null}
+      ) : null)}
     </div>
   );
 }

@@ -128,7 +128,7 @@ export function LeftRail({ user, projects, apiHost }: LeftRailProps) {
         { key: 'tests', label: 'All Tests', href: `${base}/tests`, icon: ICONS.tests },
         { key: 'analytics', label: 'Analytics', href: `${base}/analytics`, icon: ICONS.analytics },
         { key: 'runs', label: 'Workflow Runs', href: `${base}/runs`, icon: ICONS.runs },
-        { key: 'quickstart', label: 'Quickstart YAML', href: `${base}/setup`, icon: ICONS.quickstart },
+        { key: 'quickstart', label: 'Setup Flakeprint', href: `${base}/setup`, icon: ICONS.quickstart },
       ]
     : [
         { key: 'home', label: 'Home', href: '/repos', icon: ICONS.home },
@@ -303,7 +303,7 @@ export function LeftRail({ user, projects, apiHost }: LeftRailProps) {
               <span>Overview</span>
             </a>
             <a className={`mobile-tab-btn${active === 'quickstart' ? ' active' : ''}`} href={`${base}/setup`}>
-              <span>YAML</span>
+              <span>Setup</span>
             </a>
             <button type="button" className={`mobile-tab-btn${mobileMenuOpen ? ' active' : ''}`} onClick={() => setMobileMenuOpen((o) => !o)}>
               <span>Menu</span>

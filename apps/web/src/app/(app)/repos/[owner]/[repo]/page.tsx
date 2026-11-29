@@ -1,5 +1,5 @@
 import { DEFAULT_CLASSIFY_OPTIONS } from '@flakeprint/core';
-import { RerunTests, SetupFlakeprint } from '@/features/actions/sections';
+import { RerunTests, SetupFlakeprint, SetupTopAction, setupStatus } from '@/features/actions/sections';
 import { AttemptActivity } from '@/features/dashboard/AttemptActivity';
 import type { AttemptBar } from '@/features/dashboard/AttemptActivity';
 import { CommitFindings } from '@/features/dashboard/CommitFindings';
@@ -64,11 +64,12 @@ export default async function RepoOverviewPage({ params }: { params: Promise<{ o
   // The most recent run Flakeprint recorded: the one to re-run on the same commit.
   const lastRecorded = o.recent[0];
   const lastRun = lastRecorded ? await gh.getRun(owner, repo, lastRecorded.runId).catch(() => undefined) : undefined;
+  const setup = await setupStatus(gh, owner, repo);
 
   return (
     <>
       <main id="main" className="center-canvas">
-        <TopUtility placeholder="Search tests, settingsKey, or state..." action={{ label: '+ Add Workflow', extra: '· Quickstart YAML', href: `${base}/setup` }} />
+        <TopUtility placeholder="Search tests, settingsKey, or state..." actionNode={<SetupTopAction owner={owner} repo={repo} status={setup} />} />
 
         <div className="no-print" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap', marginBottom: '12px' }}>
           <a className="tab-pill pill-dark" href="/repos">
@@ -133,9 +134,9 @@ export default async function RepoOverviewPage({ params }: { params: Promise<{ o
               <h2 className="block-title" style={{ margin: '0 0 4px' }}>
                 Setup Flakeprint
               </h2>
-              <SetupFlakeprint gh={gh} owner={owner} repo={repo} />
+              <SetupFlakeprint gh={gh} owner={owner} repo={repo} status={setup} />
               <p className="greeting-sub" style={{ margin: '8px 0 0' }}>
-                Prefer to do it by hand? <a href={`${base}/setup`}>Open the setup guide</a>.
+                Prefer to do it by hand? <a href={`${base}/setup#by-hand`}>Copy the YAML yourself</a>.
               </p>
             </section>
           </>

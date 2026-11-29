@@ -24,13 +24,12 @@ export default async function SetupPage({ params }: { params: Promise<{ owner: s
   ];
   return (
     <main id="main" className="center-canvas product-page">
-      <RepoNav owner={owner} repo={repo} current="Quickstart YAML" />
-      <h1>Set up Flakeprint</h1>
-      <section className="rerun-panel" aria-label="Setup Flakeprint">
+      <RepoNav owner={owner} repo={repo} current="Setup Flakeprint" />
+      <h1>Setup Flakeprint</h1>
+      <section className="rerun-panel setup-primary" aria-label="Setup Flakeprint">
         <h2>Let Flakeprint do it</h2>
         <SetupFlakeprint gh={gh} owner={owner} repo={repo} />
       </section>
-      <p>Or set it up by hand:</p>
       <h2>1. Checks</h2>
       <Table label="setup checks" head={['Check', 'Result', 'Details']}>
         {checks.map(([name, ok, detail]) => (
@@ -78,11 +77,15 @@ export default async function SetupPage({ params }: { params: Promise<{ owner: s
           </ul>
         </Panel>
       ) : null}
-      <h2>3. Add this step</h2>
-      <p>
-        {candidate ? `Generated for job "${candidate.j.id}" in ${candidate.s.path}.` : 'Generic step; put it after the step that runs your tests.'} <CopyButton text={yaml} label="Copy YAML" />
-      </p>
-      <pre>{yaml}</pre>
+      <details id="by-hand">
+        <summary>
+          <h2 style={{ display: 'inline' }}>3. Or set it up by hand</h2>
+        </summary>
+        <p>
+          {candidate ? `Generated for job "${candidate.j.id}" in ${candidate.s.path}.` : 'Generic step; put it after the step that runs your tests.'} <CopyButton text={yaml} label="Copy YAML" />
+        </p>
+        <pre>{yaml}</pre>
+      </details>
       <h2>4. Uninstall</h2>
       <p>
         Remove the step from your workflows, then delete the history branch: <code>git push origin --delete {cfg.dataBranch}</code> (or the CLI: <code>flakeprint uninstall</code>). Nothing else is stored anywhere.
